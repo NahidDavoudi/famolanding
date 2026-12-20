@@ -171,7 +171,7 @@ $loginUrlEsc = htmlspecialchars(($loginUrlRaw !== '' ? $loginUrlRaw . '/' : 'htt
         <!-- Copyright -->
         <div class="border-t border-white/20 pt-6 text-center famo-on-dark-soft">
             <div class="flex flex-col md:flex-row justify-between items-center gap-2 text-sm">
-                <p>© <span id="copyright-year">۱۴۰۴</span> تمامی حقوق برای آموزشگاه فامو محفوظ است.</p>
+                <p>© <span id="copyright-year">۱۴۰۵</span> تمامی حقوق برای آموزشگاه فامو محفوظ است.</p>
                 <p class="famo-on-dark-cream">مدیریت: دکتر محمد موسی زاده موسوی</p>
             </div>
             <p class="mt-4 text-xs sm:text-sm">
