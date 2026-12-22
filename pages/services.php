@@ -109,6 +109,54 @@ $page_libs = [
     'swiper'         => false,
     'animation'      => false,
 ];
+
+// FAQPage schema for the FAQs in this page
+$faqSchemaJson = json_encode(
+    [
+        '@context' => 'https://schema.org',
+        '@type'    => 'FAQPage',
+        '@id'      => $servicesPageUrl . '#faq',
+        'inLanguage' => 'fa-IR',
+        'mainEntity' => [
+            [
+                '@type'          => 'Question',
+                'name'           => 'آیا می‌توان فقط یک خدمت (مثلاً فقط آزمون یا فقط مشاوره) را خریداری کرد؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'بله؛ تمام خدمات فامو (کلاس خصوصی، آزمون، رفع اشکال، مشاوره، پایش عملکرد) به‌صورت مستقل و انتخابی قابل‌استفاده هستند. خانواده می‌تواند دقیقاً همان خدماتی را انتخاب کند که نیاز دارد.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'اگر دانش‌آموز در یک درس ضعیف باشد چه خدماتی دریافت می‌کند؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'ابتدا در جلسه مشاوره و بررسی اولیه، ضعف دقیق تشخیص داده می‌شود. سپس بر اساس نیاز می‌تواند کلاس خصوصی تدریس مفهومی، جلسات رفع اشکال هدفمند، آزمون‌های مبحثی شخصی‌سازی‌شده یا ترکیبی از این خدمات را دریافت کند.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'چطور می‌توانم وضعیت پیشرفت دانش‌آموز خودم را بررسی کنم؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'دانش‌آموز در پنل اختصاصی با ورود رمز یک‌بارمصرف به تاریخچه آزمون‌ها، درصدها و نمودار روند پنج آزمون اخیر دسترسی دارد. والدین گزارش هفتگی (درصد آزمون هفته و نمودار روند) را از طریق پیامک و کارنامهٔ چاپی در مؤسسه دریافت می‌کنند.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'آیا امکان شرکت در آزمون آزمایشی قبل از ثبت‌نام وجود دارد؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'برای اطلاعات دقیق درباره امکان آزمون آزمایشی، هزینه و شرایط آن، لطفاً با واحد مشاوره فامو در ارتباط باشید.',
+                ],
+            ],
+        ],
+    ],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+);
+if ($faqSchemaJson === false) {
+    $faqSchemaJson = '{}';
+}
 ?>
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -116,6 +164,7 @@ $page_libs = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include __DIR__ . '/../layouts/head-common.php'; ?>
+    <script type="application/ld+json" id="faqSchema"><?= $faqSchemaJson ?></script>
 </head>
 <body class="font-family text-gray-800 bg-[#f9f7f3]" data-static-nav="1">
 
@@ -336,7 +385,7 @@ $page_libs = [
                     </div>
                     <h3 class="text-base sm:text-lg font-bold text-[#736158] mb-3">گزارش منظم از وضعیت آموزشی دانش‌آموز</h3>
                     <p class="text-gray-600 leading-relaxed mb-3">
-                        کارنامه هفتگی فامو، گزارشی از عملکرد تحصیلی دانش‌آموز را در اختیار خانواده قرار می‌دهد. این گزارش می‌تواند شامل نتایج آزمون‌ها، روند دروس و نظرات اساتید باشد تا خانواده‌ها تصویر روشن‌تری از وضعیت آموزشی فرزندشان داشته باشند.
+                        کارنامه هفتگی شامل درصد آزمون همان هفته و نمودار روند درصدها در پنج آزمون اخیر است. این گزارش از طریق پیامک برای خانواده ارسال و به‌صورت چاپی در مؤسسه در دسترس قرار می‌گیرد.
                     </p>
                     <p class="text-gray-600 leading-relaxed">
                         اطلاع‌رسانی آماده شدن کارنامه نیز از طریق پیامک انجام می‌شود.
@@ -415,27 +464,27 @@ $page_libs = [
                     <ul class="famo-feature-list">
                         <li>
                             <span class="famo-feature-check" aria-hidden="true"><i class="icon icon--sm" data-lucide="check" aria-hidden="true"></i></span>
-                            تاریخچه نتایج آزمون‌ها
+                            پنل اختصاصی دانش‌آموز با ورود رمز یک‌بارمصرف پیامکی
                         </li>
                         <li>
                             <span class="famo-feature-check" aria-hidden="true"><i class="icon icon--sm" data-lucide="check" aria-hidden="true"></i></span>
-                            نمودار روند عملکرد دروس
+                            پاسخ‌برگ الکترونیکی و تصحیح خودکار آزمون
                         </li>
                         <li>
                             <span class="famo-feature-check" aria-hidden="true"><i class="icon icon--sm" data-lucide="check" aria-hidden="true"></i></span>
-                            کارنامه هفتگی اختصاصی
+                            گزارش هفتگی: درصد آزمون هفته و نمودار روند پنج آزمون اخیر
                         </li>
                         <li>
                             <span class="famo-feature-check" aria-hidden="true"><i class="icon icon--sm" data-lucide="check" aria-hidden="true"></i></span>
-                            ثبت نظرات اساتید و پشتیبان
+                            اطلاع‌رسانی به خانواده از طریق پیامک و کارنامهٔ چاپی در مؤسسه
                         </li>
                         <li>
                             <span class="famo-feature-check" aria-hidden="true"><i class="icon icon--sm" data-lucide="check" aria-hidden="true"></i></span>
-                            اطلاع‌رسانی پیامکی کارنامه
+                            آرشیو کامل آزمون‌ها، پاسخ‌برگ‌ها و سؤالات
                         </li>
                         <li>
                             <span class="famo-feature-check" aria-hidden="true"><i class="icon icon--sm" data-lucide="check" aria-hidden="true"></i></span>
-                            سیستم نوبت‌دهی جلسات
+                            علامت‌گذاری سؤال‌های خاص توسط دبیر
                         </li>
                     </ul>
 
@@ -489,7 +538,7 @@ $page_libs = [
 
                         <div class="famo-mock-note">
                             <strong class="text-[#445D84] block mb-1">بخش تحلیل دبیر و پشتیبان:</strong>
-                            در کنار درصد هر درس، نظر اختصاصی استاد و اولویت مباحث هفته آینده برای دانش‌آموز و خانواده ثبت می‌شود.
+                            در کنار درصد هر درس، دبیر می‌تواند سؤال‌های خاص را برای دانش‌آموز علامت‌گذاری کند. نمایش نظر اختصاصی و اولویت‌های هفته آینده <span class="text-amber-600 font-medium">(در حال توسعه)</span> است.
                         </div>
                         <p class="famo-mock-caption">نمونه نمایشی ساختار سامانه؛ اطلاعات واقعی دانش‌آموزان صرفاً در پنل شخصی نمایش داده می‌شود.</p>
                     </div>
@@ -518,6 +567,95 @@ $page_libs = [
                         مشاهده برنامه‌ها و دوره‌ها
                     </a>
                 </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FAQ Section for Services Page -->
+    <section id="services-faq" class="famo-home-section py-12 sm:py-16 px-4 bg-[#f9f7f3]">
+        <div class="container mx-auto max-w-4xl">
+            <div class="text-center mb-10">
+                <span class="famo-eyebrow famo-eyebrow--light">پرسش‌های متداول</span>
+                <h2 class="text-2xl sm:text-3xl font-bold text-[#445D84] mb-3">
+                    سوالات رایج درباره خدمات آموزشی فامو
+                </h2>
+                <p class="text-gray-600 text-base">
+                    پاسخ‌های کوتاه برای شناخت بهتر خدمات و فرآیندهای آموزشی
+                </p>
+            </div>
+
+            <div class="space-y-4">
+                <!-- FAQ 1 -->
+                <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                    <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                        <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">آیا می‌توان فقط یک خدمت (مثلاً فقط آزمون یا فقط مشاوره) را خریداری کرد؟</h3>
+                        <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                            <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="faq-answer px-5">
+                        <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                            بله؛ تمام خدمات فامو (کلاس خصوصی، آزمون، رفع اشکال، مشاوره، پایش عملکرد) به‌صورت مستقل و انتخابی قابل‌استفاده هستند. خانواده می‌تواند دقیقاً همان خدماتی را انتخاب کند که نیاز دارد.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- FAQ 2 -->
+                <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                    <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                        <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">اگر دانش‌آموز در یک درس ضعیف باشد چه خدماتی دریافت می‌کند؟</h3>
+                        <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                            <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="faq-answer px-5">
+                        <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                            ابتدا در جلسه مشاوره و بررسی اولیه، ضعف دقیق تشخیص داده می‌شود. سپس بر اساس نیاز می‌تواند کلاس خصوصی تدریس مفهومی، جلسات رفع اشکال هدفمند، آزمون‌های مبحثی شخصی‌سازی‌شده یا ترکیبی از این خدمات را دریافت کند.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- FAQ 3 -->
+                <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                    <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                        <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">چطور می‌توانم وضعیت پیشرفت دانش‌آموز خودم را بررسی کنم؟</h3>
+                        <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                            <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="faq-answer px-5">
+                        <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                            دانش‌آموز در پنل اختصاصی با ورود رمز یک‌بارمصرف به تاریخچه آزمون‌ها، درصدها و نمودار روند پنج آزمون اخیر دسترسی دارد. والدین گزارش هفتگی (درصد آزمون هفته و نمودار روند) را از طریق پیامک و کارنامهٔ چاپی در مؤسسه دریافت می‌کنند.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- FAQ 4 -->
+                <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                    <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                        <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">آیا امکان شرکت در آزمون آزمایشی قبل از ثبت‌نام وجود دارد؟</h3>
+                        <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                            <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="faq-answer px-5">
+                        <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                            برای اطلاعات دقیق درباره امکان آزمون آزمایشی، هزینه و شرایط آن، لطفاً با واحد مشاوره فامو در ارتباط باشید.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-4 mt-8 text-sm font-bold">
+                <a href="/contact/" class="text-[#445D84] hover:underline inline-flex items-center gap-1">
+                    سؤال دیگری دارید؟ تماس با فامو
+                    <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                </a>
+                <span class="text-gray-400" aria-hidden="true">|</span>
+                <a href="/services/smart-platform/" class="text-[#445D84] hover:underline inline-flex items-center gap-1">
+                    جزئیات سامانه هوشمند
+                    <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                </a>
             </div>
         </div>
     </section>

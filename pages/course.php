@@ -167,6 +167,62 @@ if ($courseSchemaJson === false) {
     $courseSchemaJson = '{}';
 }
 
+// FAQPage schema for the FAQs in this page
+$faqSchemaJson = json_encode(
+    [
+        '@context' => 'https://schema.org',
+        '@type'    => 'FAQPage',
+        '@id'      => $coursePageUrl . '#faq',
+        'inLanguage' => 'fa-IR',
+        'mainEntity' => [
+            [
+                '@type'          => 'Question',
+                'name'           => 'فامو برای چه پایه‌ها و رشته‌هایی خدمات دارد؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'از پایه چهارم ابتدایی تا دوازدهم و کنکور سراسری. مقاطع پوشش‌داده‌شده: ابتدایی (چهارم تا ششم)، متوسطه اول (هفتم تا نهم)، متوسطه دوم (دهم، یازدهم، دوازدهم رشته‌های تجربی، ریاضی و انسانی)، کنکور (تجربی، ریاضی، انسانی) و تیزهوشان (ششم به هفتم و نهم به دهم).',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'آیا برای رشته انسانی هم برنامه مجزا وجود دارد؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'بله؛ در مقطع کنکور و متوسطه دوم، دروس اختصاصی رشته انسانی (مانند ادبیات، جغرافیا، تاریخ، فلسفه، منطق، دین و زندگی، عربی) توسط اساتید تخصصی تدریس می‌شود.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'کلاس‌ها حضوری هستند یا آنلاین؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'کلاس‌های حضوری در محل آموزشگاه فامو در میدان باغ فردوس بابل برگزار می‌شود. برای مشاوره و برنامه‌ریزی از راه دور (تلفن/واتساپ/تلگرام) امکان‌پذیر است.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'تفاوت کلاس خصوصی و کلاس رفع اشکال چیست؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'کلاس خصوصی تدریس کامل و مفهومی درس از پایه است. کلاس رفع اشکال فقط روی مباحث یا تیپ سؤالات مشخص که دانش‌آموز در آن‌ها مشکل دارد متمرکز است و زمان آن کوتاه‌تر می‌باشد.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'چطور می‌توانم برای مشاوره و انتخاب برنامه اقدام کنم؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'از طریق شماره‌های تماس، واتساپ یا تلگرام در صفحه تماس با ما می‌توانید جلسه مشاوره اولیه را هماهنگ کنید تا مقطع، سطح علمی و خدمات مناسب بررسی شود.',
+                ],
+            ],
+        ],
+    ],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+);
+if ($faqSchemaJson === false) {
+    $faqSchemaJson = '{}';
+}
+
 $page_libs = [
     'gsap'           => false,
     'scroll_trigger' => false,
@@ -182,6 +238,7 @@ $page_libs = [
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include __DIR__ . '/../layouts/head-common.php'; ?>
     <script type="application/ld+json" id="courseSchema"><?= $courseSchemaJson ?></script>
+    <script type="application/ld+json" id="faqSchema"><?= $faqSchemaJson ?></script>
 
     <style>
         #courses .courses-grid {
@@ -492,6 +549,110 @@ $page_libs = [
                     آشنایی با خدمات آموزشی
                 </a>
             </div>
+        </div>
+    </div>
+</section>
+
+<!-- FAQ Section for Courses Overview -->
+<section id="courses-faq" class="famo-home-section py-12 sm:py-16 px-4 bg-[#f9f7f3]">
+    <div class="container mx-auto max-w-4xl">
+        <div class="text-center mb-10">
+            <span class="famo-eyebrow famo-eyebrow--light">پرسش‌های متداول</span>
+            <h2 class="text-2xl sm:text-3xl font-bold text-[#445D84] mb-3">
+                سوالات رایج درباره دوره‌ها و مقاطع
+            </h2>
+            <p class="text-gray-600 text-base">
+                پاسخ‌های کوتاه برای انتخاب آسان‌تر برنامه آموزشی
+            </p>
+        </div>
+
+        <div class="space-y-4">
+            <!-- FAQ 1 -->
+            <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                    <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">فامو برای چه پایه‌ها و رشته‌هایی خدمات دارد؟</h3>
+                    <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                        <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="faq-answer px-5">
+                    <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                        از پایه چهارم ابتدایی تا دوازدهم و کنکور سراسری. مقاطع پوشش‌داده‌شده: ابتدایی (چهارم تا ششم)، متوسطه اول (هفتم تا نهم)، متوسطه دوم (دهم، یازدهم، دوازدهم رشته‌های تجربی، ریاضی و انسانی)، کنکور (تجربی، ریاضی، انسانی) و تیزهوشان (ششم به هفتم و نهم به دهم).
+                    </p>
+                </div>
+            </div>
+
+            <!-- FAQ 2 -->
+            <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                    <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">آیا برای رشته انسانی هم برنامه مجزا وجود دارد؟</h3>
+                    <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                        <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="faq-answer px-5">
+                    <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                        بله؛ در مقطع کنکور و متوسطه دوم، دروس اختصاصی رشته انسانی (مانند ادبیات، جغرافیا، تاریخ، فلسفه، منطق، دین و زندگی، عربی) توسط اساتید تخصصی تدریس می‌شود.
+                    </p>
+                </div>
+            </div>
+
+            <!-- FAQ 3 -->
+            <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                    <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">کلاس‌ها حضوری هستند یا آنلاین؟</h3>
+                    <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                        <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="faq-answer px-5">
+                    <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                        کلاس‌های حضوری در محل آموزشگاه فامو در میدان باغ فردوس بابل برگزار می‌شود. برای مشاوره و برنامه‌ریزی از راه دور (تلفن/واتساپ/تلگرام) امکان‌پذیر است.
+                    </p>
+                </div>
+            </div>
+
+            <!-- FAQ 4 -->
+            <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                    <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">تفاوت کلاس خصوصی و کلاس رفع اشکال چیست؟</h3>
+                    <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                        <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="faq-answer px-5">
+                    <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                        کلاس خصوصی تدریس کامل و مفهومی درس از پایه است. کلاس رفع اشکال فقط روی مباحث یا تیپ سؤالات مشخص که دانش‌آموز در آن‌ها مشکل دارد متمرکز است و زمان آن کوتاه‌تر می‌باشد.
+                    </p>
+                </div>
+            </div>
+
+            <!-- FAQ 5 -->
+            <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                    <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">چطور می‌توانم برای مشاوره و انتخاب برنامه اقدام کنم؟</h3>
+                    <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                        <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                    </span>
+                </div>
+                <div class="faq-answer px-5">
+                    <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                        از طریق شماره‌های تماس، واتساپ یا تلگرام در صفحه تماس با ما می‌توانید جلسه مشاوره اولیه را هماهنگ کنید تا مقطع، سطح علمی و خدمات مناسب بررسی شود.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-4 mt-8 text-sm font-bold">
+            <a href="/contact/" class="text-[#445D84] hover:underline inline-flex items-center gap-1">
+                سؤال دیگری دارید؟ تماس با فامو
+                <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+            </a>
+            <span class="text-gray-400" aria-hidden="true">|</span>
+            <a href="/services/" class="text-[#445D84] hover:underline inline-flex items-center gap-1">
+                مشاهده همه خدمات
+                <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+            </a>
         </div>
     </div>
 </section>

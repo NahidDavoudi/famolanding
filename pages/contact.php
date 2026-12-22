@@ -24,6 +24,54 @@ $page_libs = [
     'swiper'         => false,
     'animation'      => false,
 ];
+
+// FAQPage schema for the FAQs in this page
+$faqSchemaJson = json_encode(
+    [
+        '@context' => 'https://schema.org',
+        '@type'    => 'FAQPage',
+        '@id'      => $contactPageUrl . '#faq',
+        'inLanguage' => 'fa-IR',
+        'mainEntity' => [
+            [
+                '@type'          => 'Question',
+                'name'           => 'جلسه مشاوره اولیه رایگان است یا هزینه دارد؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'برای اطلاعات دقیق درباره هزینه و شرایط جلسه مشاوره اولیه، لطفاً مستقیماً با واحد مشاوره فامو از طریق شماره‌های تماس، واتساپ یا تلگرام در ارتباط باشید.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'آیا امکان ثبت‌نام آنلاین وجود دارد یا باید حضوری مراجعه کنم؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'فرآیند ثبت‌نام با یک تماس یا گفت‌وگوی واتساپ/تلگرام آغاز می‌شود. برای نهایی‌سازی و امضای قرارداد، مراجعه حضوری به آموزشگاه در میدان باغ فردوس بابل یا هماهنگی غیرحضوری انجام می‌شود.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'شرایط لغو یا تغییر جلسه‌های کلاس خصوصی چیست؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'شرایط لغو، جابه‌جایی و تست‌بندی جلسات در ابتدای همکاری و به‌صورت شفاف با خانواده توافق و در قرارداد درج می‌شود.',
+                ],
+            ],
+            [
+                '@type'          => 'Question',
+                'name'           => 'آیا برای شهرستانی‌ها (امیرکلا، بابلسر، آمل، قائمشهر) امکانات ویژه‌ای وجود دارد؟',
+                'acceptedAnswer' => [
+                    '@type' => 'Answer',
+                    'text'  => 'بله؛ زمان‌بندی جلسات حضوری در بابل به‌گونه‌ای هماهنگ می‌شود که کمترین تردد داشته باشد. گزارش هفتگی پیامکی، کارنامهٔ چاپی در مؤسسه و پیگیری غیرحضوری از طریق سامانه و پشتیبان برای همه شهرها فعال است.',
+                ],
+            ],
+        ],
+    ],
+    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+);
+if ($faqSchemaJson === false) {
+    $faqSchemaJson = '{}';
+}
 ?>
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
@@ -31,6 +79,7 @@ $page_libs = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include __DIR__ . '/../layouts/head-common.php'; ?>
+    <script type="application/ld+json" id="faqSchema"><?= $faqSchemaJson ?></script>
 </head>
 <body class="font-family text-gray-800 bg-[#f9f7f3]" data-static-nav="1">
 
@@ -235,6 +284,95 @@ $page_libs = [
                     </ol>
                 </div>
             </section>
+        </div>
+    </section>
+
+    <!-- FAQ Section for Contact Page -->
+    <section id="contact-faq" class="famo-home-section py-12 sm:py-16 px-4 bg-[#f9f7f3]">
+        <div class="container mx-auto max-w-4xl">
+            <div class="text-center mb-10">
+                <span class="famo-eyebrow famo-eyebrow--light">پرسش‌های متداول</span>
+                <h2 class="text-2xl sm:text-3xl font-bold text-[#445D84] mb-3">
+                    سوالات رایج درباره تماس و شروع همکاری
+                </h2>
+                <p class="text-gray-600 text-base">
+                    پاسخ‌های سریع برای تصمیم‌گیری آسان‌تر
+                </p>
+            </div>
+
+            <div class="space-y-4">
+                <!-- FAQ 1 -->
+                <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                    <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                        <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">جلسه مشاوره اولیه رایگان است یا هزینه دارد؟</h3>
+                        <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                            <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="faq-answer px-5">
+                        <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                            برای اطلاعات دقیق درباره هزینه و شرایط جلسه مشاوره اولیه، لطفاً مستقیماً با واحد مشاوره فامو از طریق شماره‌های تماس، واتساپ یا تلگرام در ارتباط باشید.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- FAQ 2 -->
+                <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                    <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                        <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">آیا امکان ثبت‌نام آنلاین وجود دارد یا باید حضوری مراجعه کنم؟</h3>
+                        <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                            <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="faq-answer px-5">
+                        <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                            فرآیند ثبت‌نام با یک تماس یا گفت‌وگوی واتساپ/تلگرام آغاز می‌شود. برای نهایی‌سازی و امضای قرارداد، مراجعه حضوری به آموزشگاه در میدان باغ فردوس بابل یا هماهنگی غیرحضوری انجام می‌شود.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- FAQ 3 -->
+                <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                    <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                        <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">شرایط لغو یا تغییر جلسه‌های کلاس خصوصی چیست؟</h3>
+                        <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                            <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="faq-answer px-5">
+                        <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                            شرایط لغو، جابه‌جایی و تست‌بندی جلسات در ابتدای همکاری و به‌صورت شفاف با خانواده توافق و در قرارداد درج می‌شود.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- FAQ 4 -->
+                <div class="faq-item bg-white rounded-xl shadow-md border border-[#E2D9C6] overflow-hidden">
+                    <div class="faq-question cursor-pointer p-5 flex justify-between items-center gap-4" tabindex="0" role="button" aria-expanded="false">
+                        <h3 class="text-base sm:text-lg font-bold text-[#445D84] m-0">آیا برای شهرستانی‌ها (امیرکلا، بابلسر، آمل، قائمشهر) امکانات ویژه‌ای وجود دارد؟</h3>
+                        <span class="faq-icon transform transition-transform duration-300 shrink-0">
+                            <i class="icon icon--sm" data-lucide="chevron-down" aria-hidden="true"></i>
+                        </span>
+                    </div>
+                    <div class="faq-answer px-5">
+                        <p class="pb-5 text-gray-600 leading-relaxed m-0">
+                            بله؛ زمان‌بندی جلسات حضوری در بابل به‌گونه‌ای هماهنگ می‌شود که کمترین تردد داشته باشد. گزارش هفتگی پیامکی، کارنامهٔ چاپی در مؤسسه و پیگیری غیرحضوری از طریق سامانه و پشتیبان برای همه شهرها فعال است.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-4 mt-8 text-sm font-bold">
+                <a href="/courses/" class="text-[#445D84] hover:underline inline-flex items-center gap-1">
+                    مشاهده برنامه‌های آموزشی
+                    <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                </a>
+                <span class="text-gray-400" aria-hidden="true">|</span>
+                <a href="/services/" class="text-[#445D84] hover:underline inline-flex items-center gap-1">
+                    آشنایی با خدمات
+                    <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                </a>
+            </div>
         </div>
     </section>
 </main>
