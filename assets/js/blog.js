@@ -3,23 +3,41 @@ import { formatJalaliLong } from './jalali.js';
 import API, { onReady } from './api.js';
 
 const SITE_URL = ((window.APP_CONFIG && window.APP_CONFIG.publicUrl) || window.location.origin).replace(/\/+$/, '');
-const ASSET_BASE = (window.APP_CONFIG && window.APP_CONFIG.assetUrl) || '/assets';
-const asset = (path) => `${ASSET_BASE.replace(/\/$/, '')}/${String(path).replace(/^\//, '')}`;
 
 // Categories loaded from API
 let BLOG_CATEGORIES = [];
 
-console.log('[blog.js] Module loaded');
-
 // ---------- Helpers ----------
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function safeUrl(value) {
+    const trimmed = String(value ?? '').trim();
+    if (!trimmed) return '';
+    if (
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('http://') ||
+        (trimmed.startsWith('/') && !trimmed.startsWith('//'))
+    ) {
+        return trimmed;
+    }
+    return '';
+}
+
 function svgIcon(name, cls = '') {
     const c = cls ? ` ${cls}` : '';
     const icon = window.famoLucideName ? window.famoLucideName(name) : name.replace(/^icon-/, '');
-    return `<i class="icon${c}" data-lucide="${icon}" aria-hidden="true"></i>`;
+    return `<i class="icon${c}" data-lucide="${escapeHtml(icon)}" aria-hidden="true"></i>`;
 }
 
 function categoryIcon(name) {
-    const cat = BLOG_CATEGORIES.find(c => c.name === name);
+    const cat = BLOG_CATEGORIES.find(c => c.name === name || c.slug === name);
     return cat ? cat.icon : 'icon-file';
 }
 
@@ -29,7 +47,7 @@ function faNum(value) {
 
 function formatPostDate(dateStr) {
     if (!dateStr) return '-';
-    const dateOnly = dateStr.split(' ')[0];
+    const dateOnly = String(dateStr).split(' ')[0];
     return formatJalaliLong(dateOnly);
 }
 
@@ -39,6 +57,10 @@ function getParam(name) {
 
 function catPath(category) {
     return `/blog/?category=${encodeURIComponent(category)}`;
+}
+
+function postPath(slug) {
+    return `/blog/${encodeURIComponent(slug)}/`;
 }
 
 function getPostSlug() {
@@ -53,215 +75,267 @@ function getPostSlug() {
     return getParam('slug');
 }
 
+function renderSkeletons() {
+    const container = document.getElementById('postsContainer');
+    if (!container) return;
+    const card = `
+        <div class="blog-skeleton-card" aria-hidden="true">
+            <div class="blog-skeleton-media"></div>
+            <div class="blog-skeleton-body">
+                <div class="blog-skeleton-line" style="width: 45%"></div>
+                <div class="blog-skeleton-line" style="width: 90%; height: 1.15rem"></div>
+                <div class="blog-skeleton-line" style="width: 72%"></div>
+                <div class="blog-skeleton-line" style="width: 55%"></div>
+            </div>
+        </div>
+    `;
+    container.innerHTML = card.repeat(6);
+}
+
 // ---------- Load Categories ----------
 async function loadCategories() {
     try {
         const result = await API.get('/public/blog/categories');
-        if (result.data) {
-            BLOG_CATEGORIES = result.data.map(c => ({
+        const list = Array.isArray(result.data)
+            ? result.data
+            : Array.isArray(result.data?.categories)
+                ? result.data.categories
+                : null;
+        if (list) {
+            BLOG_CATEGORIES = list.map(c => ({
                 id: c.id,
                 name: c.name,
                 slug: c.slug,
                 icon: c.icon || 'icon-file',
                 color: c.color || '#445D84',
                 description: c.description,
-                postCount: c.post_count
+                postCount: c.post_count,
             }));
-            console.log('[blog.js] Categories loaded:', BLOG_CATEGORIES);
             return true;
         }
     } catch (error) {
         console.error('[blog.js] Error loading categories:', error);
     }
-    // Fallback to hardcoded categories if API fails
     BLOG_CATEGORIES = [
-        { name: 'کنکور', icon: 'icon-school', color: '#445D84' },
-        { name: 'تیزهوشان', icon: 'icon-star', color: '#8B786D' },
-        { name: 'مشاوره تحصیلی', icon: 'icon-help-circle', color: '#E2D9C6' },
-        { name: 'روش مطالعه', icon: 'icon-book', color: '#445D84' },
-        { name: 'اخبار فامو', icon: 'icon-clipboard', color: '#8B786D' },
+        { name: 'روش مطالعه', slug: 'study-methods', icon: 'icon-book', color: '#445D84' },
+        { name: 'برنامه‌ریزی و مدیریت زمان', slug: 'planning', icon: 'icon-calendar', color: '#445D84' },
+        { name: 'آرامش و تمرکز', slug: 'calm-and-focus', icon: 'icon-star', color: '#8B786D' },
+        { name: 'ریاضی', slug: 'math', icon: 'icon-school', color: '#445D84' },
     ];
-    console.warn('[blog.js] Using fallback categories');
     return false;
-}
-
-function postPath(slug) {
-    return `/blog/${encodeURIComponent(slug)}/`;
-}
-
-function showSkeletons() {
-    document.querySelectorAll('.blog-skeleton').forEach(el => el.classList.remove('hidden'));
-}
-
-function hideSkeletons() {
-    document.querySelectorAll('.blog-skeleton').forEach(el => el.classList.add('hidden'));
 }
 
 // ---------- Rendering ----------
 function renderPostCard(post) {
-    const cover = post.cover_image
-        ? `<img src="${post.cover_image}" alt="تصویر شاخص: ${post.title}" loading="lazy" decoding="async"
-                class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">`
-        : `<div class="absolute inset-0 gradient-bg flex items-center justify-center">
-               ${svgIcon(categoryIcon(post.category), 'icon--3xl text-white/70')}
+    const title = escapeHtml(post.title || '');
+    const excerpt = escapeHtml(post.excerpt || '');
+    const categoryName = String(post.category_name || post.category || '').trim();
+    const authorName = String(post.author_name || '').trim();
+    const coverSrc = safeUrl(post.cover_image);
+
+    const media = coverSrc
+        ? `<img src="${escapeHtml(coverSrc)}" alt="تصویر شاخص: ${title}" loading="lazy" decoding="async" class="blog-card__img">`
+        : `<div class="blog-card__placeholder" aria-hidden="true">
+               ${svgIcon(categoryIcon(categoryName))}
            </div>`;
 
+    const badge = categoryName
+        ? `<span class="blog-card__badge">${escapeHtml(categoryName)}</span>`
+        : '';
+
+    const authorHtml = authorName
+        ? `${svgIcon('icon-user', 'icon--sm')} ${escapeHtml(authorName)}`
+        : '';
+
     return `
-        <article class="bg-white rounded-2xl overflow-hidden shadow-lg border border-[#E2D9C6] hover-lift transition-all duration-300 hover:shadow-2xl group">
-            <a href="${postPath(post.slug)}" class="block">
-                
-                <div class="p-5">
-                    <div class="flex items-center gap-4 text-xs text-gray-500 mb-3">
-                        <span class="flex items-center gap-1">
-                            ${svgIcon('icon-calendar', 'icon--sm')} ${formatPostDate(post.published_at)}
+        <article class="blog-card">
+            <a href="${postPath(post.slug)}" class="blog-card__link">
+                <div class="blog-card__media">
+                    ${media}
+                    ${badge}
+                </div>
+                <div class="blog-card__body">
+                    <div class="blog-card__meta">
+                        <span class="blog-card__meta-item">
+                            ${svgIcon('icon-calendar', 'icon--sm')}
+                            ${escapeHtml(formatPostDate(post.published_at))}
                         </span>
-                        <span class="flex items-center gap-1">
-                            ${svgIcon('icon-eye', 'icon--sm')} ${faNum(post.views)} بازدید
+                        <span class="blog-card__meta-item">
+                            ${svgIcon('icon-eye', 'icon--sm')}
+                            ${escapeHtml(faNum(post.views))} بازدید
                         </span>
                     </div>
-                    <h3 class="text-lg font-bold text-[#445D84] mb-2 leading-snug">${post.title}</h3>
-                    <p class="text-sm text-gray-600 leading-relaxed line-clamp-3">${post.excerpt || ''}</p>
-                    <span class="inline-flex items-center gap-1 mt-4 text-[#445D84] font-bold text-sm">
-                        ادامه مطلب ${svgIcon('icon-chevron-left', 'icon--sm')}
-                    </span>
+                    <h3 class="blog-card__title">${title}</h3>
+                    ${excerpt ? `<p class="blog-card__excerpt">${excerpt}</p>` : ''}
+                    <div class="blog-card__footer">
+                        <span class="blog-card__author">${authorHtml}</span>
+                        <span class="blog-card__cta">
+                            ادامه مطلب
+                            ${svgIcon('icon-chevron-left', 'icon--sm')}
+                        </span>
+                    </div>
                 </div>
             </a>
         </article>
     `;
 }
 
-function renderPagination(pagination, baseUrl) {
+function renderPagination(pagination, category = '') {
     const el = document.getElementById('pagination');
     if (!el) return;
 
-    const { page, total_pages } = pagination;
-    if (total_pages <= 1) {
+    const page = Number(pagination?.page || 1);
+    const totalPages = Number(pagination?.total_pages || 1);
+    if (totalPages <= 1) {
         el.innerHTML = '';
         return;
     }
 
+    const baseUrl = category ? catPath(category) : '/blog/';
     const toUrl = (p) => baseUrl + (baseUrl.includes('?') ? '&' : '?') + `page=${p}`;
+
     const prev = page > 1
-        ? `<a href="${toUrl(page - 1)}" class="flex items-center gap-1 bg-white border border-[#E2D9C6] text-[#445D84] px-4 py-2 rounded-full text-sm font-bold hover:bg-[#E2D9C6] transition">
+        ? `<a href="${toUrl(page - 1)}" data-page="${page - 1}" class="blog-page-btn">
                ${svgIcon('icon-chevron-right', 'icon--sm')} قبلی
            </a>`
-        : `<span class="flex items-center gap-1 bg-gray-100 text-gray-400 px-4 py-2 rounded-full text-sm font-bold cursor-not-allowed">
+        : `<span class="blog-page-btn blog-page-btn--disabled" aria-disabled="true">
                ${svgIcon('icon-chevron-right', 'icon--sm')} قبلی
            </span>`;
 
-    const next = page < total_pages
-        ? `<a href="${toUrl(page + 1)}" class="flex items-center gap-1 bg-white border border-[#E2D9C6] text-[#445D84] px-4 py-2 rounded-full text-sm font-bold hover:bg-[#E2D9C6] transition">
+    const next = page < totalPages
+        ? `<a href="${toUrl(page + 1)}" data-page="${page + 1}" class="blog-page-btn">
                بعدی ${svgIcon('icon-chevron-left', 'icon--sm')}
            </a>`
-        : `<span class="flex items-center gap-1 bg-gray-100 text-gray-400 px-4 py-2 rounded-full text-sm font-bold cursor-not-allowed">
+        : `<span class="blog-page-btn blog-page-btn--disabled" aria-disabled="true">
                بعدی ${svgIcon('icon-chevron-left', 'icon--sm')}
            </span>`;
 
     el.innerHTML = `
-        <div class="flex items-center justify-center gap-4">
-            ${prev}
-            <span class="text-sm font-bold text-[#445D84]">صفحه ${faNum(page)} از ${faNum(total_pages)}</span>
-            ${next}
-        </div>
+        ${prev}
+        <span class="blog-page-info">صفحه ${escapeHtml(faNum(page))} از ${escapeHtml(faNum(totalPages))}</span>
+        ${next}
     `;
+    if (window.refreshLucideIcons) window.refreshLucideIcons(el);
+
+    if (document.body.dataset.page === 'blog-index') {
+        el.querySelectorAll('a[data-page]').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const targetPage = Math.max(1, parseInt(link.dataset.page || '1', 10));
+                const url = toUrl(targetPage);
+                history.pushState({ category, page: targetPage }, '', url);
+                loadPostList(
+                    category ? 'get_posts_by_category' : 'get_posts',
+                    category ? { category, page: targetPage } : { page: targetPage },
+                    category,
+                    false
+                );
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        });
+    }
 }
 
-function renderCategoryBadges(activeCategory = null) {
+function renderCategoryBadges(activeCategory = '') {
     const holder = document.getElementById('categoryFilters');
     if (!holder) return;
 
     const isIndexPage = document.body.dataset.page === 'blog-index';
-    const base = 'shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold border transition';
-    const on = 'bg-[#445D84] text-white border-[#445D84]';
-    const off = 'bg-white text-gray-600 border-[#E2D9C6] hover:bg-[#E2D9C6]';
+    const base = 'blog-filter-chip';
+    const on = 'blog-filter-chip--active';
 
     const all = isIndexPage
-        ? `<button type="button" data-category="" class="${base} ${activeCategory ? off : on}">همه</button>`
-        : `<a href="/blog/" class="${base} ${activeCategory ? off : on}">همه</a>`;
+        ? `<button type="button" data-category="" class="${base}${activeCategory ? '' : ` ${on}`}">همه</button>`
+        : `<a href="/blog/" class="${base}${activeCategory ? '' : ` ${on}`}">همه</a>`;
 
     holder.innerHTML = all + BLOG_CATEGORIES.map(cat => {
-        const active = cat.slug === activeCategory || cat.name === activeCategory;
+        const active = activeCategory && (cat.slug === activeCategory || cat.name === activeCategory);
         const v = cat.slug || cat.name;
-        const cls = `${base} ${active ? on : off}`;
+        const cls = `${base}${active ? ` ${on}` : ''}`;
         return isIndexPage
-            ? `<button type="button" data-category="${v}" class="${cls}">${cat.name}</button>`
-            : `<a href="${catPath(v)}" class="${cls}">${cat.name}</a>`;
+            ? `<button type="button" data-category="${escapeHtml(v)}" class="${cls}">${escapeHtml(cat.name)}</button>`
+            : `<a href="${catPath(v)}" class="${cls}">${escapeHtml(cat.name)}</a>`;
     }).join('');
 
     if (!isIndexPage) return;
     holder.querySelectorAll('button[data-category]').forEach(btn => {
-        btn.addEventListener('click', () => filterPostsByCategory(btn.dataset.category));
+        btn.addEventListener('click', () => filterPostsByCategory(btn.dataset.category || ''));
     });
 }
 
 // ---------- Loaders ----------
-async function loadPostList(action, params, baseUrl, isInitial = false) {
+async function loadPostList(action, params, category = '', isInitial = false) {
     const container = document.getElementById('postsContainer');
     if (!container) return;
 
     const preserveFallback = isInitial && container.dataset.hasFallback === '1';
-    if (!preserveFallback) showSkeletons();
+    if (!preserveFallback) {
+        renderSkeletons();
+    }
+
     try {
         let result;
         if (action === 'get_posts') {
             result = await API.get(`/public/blog/posts?page=${params.page || 1}`);
-        } else if (action === 'get_posts_by_category') {
+        } else {
             result = await API.get(`/public/blog/categories/${encodeURIComponent(params.category)}/posts?page=${params.page || 1}`);
         }
-        hideSkeletons();
 
         const posts = result.data?.posts || [];
-        const paginationData = result.pagination;
+        const paginationData = result.pagination || { page: params.page || 1, total_pages: 1 };
 
         if (posts.length === 0) {
             if (!preserveFallback) {
-                container.innerHTML = '<p class="col-span-full text-center text-gray-500 py-12">در حال حاضر پستی در این دسته منتشر نشده است.</p>';
-                renderPagination({ page: 1, total_pages: 1 }, baseUrl);
+                container.innerHTML = '<div class="blog-empty"><p>در حال حاضر مقاله‌ای در این دسته‌بندی منتشر نشده است.</p></div>';
+                renderPagination({ page: 1, total_pages: 1 }, category);
             }
             return;
         }
 
         container.innerHTML = posts.map(renderPostCard).join('');
         if (window.refreshLucideIcons) window.refreshLucideIcons(container);
-        renderPagination(paginationData, baseUrl);
+        renderPagination(paginationData, category);
         container.classList.add('posts-loaded');
     } catch (error) {
         console.error('Error loading posts:', error);
-        hideSkeletons();
         if (!preserveFallback) {
-            container.innerHTML = '<p class="col-span-full text-center text-gray-500 py-12">خطا در بارگذاری پست‌ها</p>';
+            container.innerHTML = '<div class="blog-empty"><p>خطا در بارگذاری مقالات. لطفاً دوباره تلاش کنید.</p></div>';
         }
     }
 }
 
 async function initBlogIndex() {
-    console.log('[blog.js] initBlogIndex called');
     await loadCategories();
     const page = Math.max(1, parseInt(getParam('page') || '1', 10));
     const category = getParam('category') || '';
     renderCategoryBadges(category);
+
     const container = document.getElementById('postsContainer');
-    if (!category && page === 1 && container && container.dataset.ssr === '1') {
+    if (container && container.dataset.ssr === '1') {
         return;
     }
-    loadPostList(category ? 'get_posts_by_category' : 'get_posts', category ? { category, page } : { page }, '/blog/', true);
+
+    loadPostList(
+        category ? 'get_posts_by_category' : 'get_posts',
+        category ? { category, page } : { page },
+        category,
+        true
+    );
 }
 
-// Filter posts by category on blog index (AJAX)
 function filterPostsByCategory(category) {
     const container = document.getElementById('postsContainer');
     if (!container) return;
 
-    // Update URL without reload
-    const url = category ? `/blog/?category=${encodeURIComponent(category)}` : '/blog/';
-    history.pushState({ category }, '', url);
-
-    // Update active badge
+    const url = category ? catPath(category) : '/blog/';
+    history.pushState({ category, page: 1 }, '', url);
     renderCategoryBadges(category);
-
-    // Load posts
-    const page = 1;
-    loadPostList(category ? 'get_posts_by_category' : 'get_posts', category ? { category, page } : { page }, '/blog/', false);
+    loadPostList(
+        category ? 'get_posts_by_category' : 'get_posts',
+        category ? { category, page: 1 } : { page: 1 },
+        category,
+        false
+    );
 }
 
 function initBlogPost() {
@@ -274,30 +348,27 @@ function initBlogPost() {
     }
 
     const preserveFallback = container.dataset.hasFallback === '1';
-    if (!preserveFallback) showSkeletons();
 
     if (!slug) {
-        hideSkeletons();
-        container.innerHTML = '<p class="text-center text-gray-500 py-12">مدخل پست نامعتبر است.</p>';
+        container.innerHTML = '<div class="blog-article p-8 text-center"><p class="text-gray-600">نشانی مقاله نامعتبر است.</p></div>';
         return;
     }
 
     API.get(`/public/blog/posts/${encodeURIComponent(slug)}`)
         .then(result => {
-            hideSkeletons();
-
             const post = result.data?.post;
 
             if (!post) {
                 container.innerHTML = `
-                    <div class="text-center py-16">
-                        <p class="text-6xl mb-4 font-bold text-[#E2D9C6]">۴۰۴</p>
-                        <h1 class="text-2xl font-bold text-[#445D84] mb-3">پست یافت نشد</h1>
-                        <p class="text-gray-600 mb-6">ممکن است این پست منتشر نشده یا آدرس آن تغییر کرده باشد.</p>
-                        <a href="/blog/" class="inline-flex items-center gap-2 bg-[#445D84] text-white px-6 py-3 rounded-full font-bold hover:bg-[#344868] transition">
+                    <div class="blog-article p-8 sm:p-12 text-center">
+                        <p class="text-5xl mb-4 font-bold text-[#E2D9C6]">۴۰۴</p>
+                        <h1 class="text-2xl font-bold text-[#445D84] mb-3">مقاله مورد نظر یافت نشد</h1>
+                        <p class="text-gray-600 mb-6">ممکن است این مقاله منتشر نشده یا آدرس آن تغییر کرده باشد.</p>
+                        <a href="/blog/" class="blog-back-btn">
                             ${svgIcon('icon-arrow-right', 'icon--sm')} بازگشت به وبلاگ
                         </a>
                     </div>`;
+                if (window.refreshLucideIcons) window.refreshLucideIcons(container);
                 return;
             }
 
@@ -305,70 +376,72 @@ function initBlogPost() {
         })
         .catch(err => {
             console.error('Error loading post:', err);
-            hideSkeletons();
             if (!preserveFallback) {
-                container.innerHTML = '<p class="text-center text-gray-500 py-12">خطا در بارگذاری پست</p>';
+                container.innerHTML = '<div class="blog-article p-8 text-center"><p class="text-gray-600">خطا در بارگذاری مقاله.</p></div>';
             }
         });
 }
 
 function renderPost(post) {
     const container = document.getElementById('postContainer');
-    const cover = post.cover_image
-        ? `<img src="${post.cover_image}" alt="تصویر شاخص: ${post.title}" decoding="async" fetchpriority="high" class="w-full h-56 sm:h-80 object-cover rounded-2xl shadow-lg border border-[#E2D9C6]">
-           <span class="absolute top-4 right-4 bg-white/95 text-[#445D84] text-sm font-bold px-4 py-1.5 rounded-full shadow-md">${post.category}</span>`
-        : `<div class="w-full h-56 sm:h-80 gradient-bg rounded-2xl shadow-lg flex items-center justify-center">
-               ${svgIcon(categoryIcon(post.category), 'icon--3xl text-white/70')}
-           </div>`;
+    const title = escapeHtml(post.title || '');
+    const categoryName = String(post.category_name || post.category || 'مقالات').trim();
+    const categorySlug = String(post.category_slug || categoryName).trim();
+    const authorName = String(post.author_name || '').trim();
+    const coverSrc = safeUrl(post.cover_image);
+
+    const cover = coverSrc
+        ? `<div class="blog-article__cover">
+               <img src="${escapeHtml(coverSrc)}" alt="تصویر شاخص: ${title}" decoding="async" fetchpriority="high" class="blog-article__cover-img">
+           </div>`
+        : '';
+
+    const authorHtml = authorName
+        ? `<span class="blog-article__author">${svgIcon('icon-user', 'icon--sm')} نویسنده: ${escapeHtml(authorName)}</span>`
+        : '';
 
     container.innerHTML = `
-        <nav aria-label="مسیر صفحه" class="text-sm text-gray-500 mb-6 flex flex-wrap items-center gap-2">
-            <a href="/" class="hover:text-[#445D84] transition flex items-center gap-1">${svgIcon('icon-home', 'icon--sm')} خانه</a>
+        <nav aria-label="مسیر صفحه" class="blog-breadcrumb">
+            <a href="/">${svgIcon('icon-home', 'icon--sm')} خانه</a>
             <span class="text-[#E2D9C6]">/</span>
-            <a href="/blog/" class="hover:text-[#445D84] transition">وبلاگ</a>
+            <a href="/blog/">وبلاگ</a>
             <span class="text-[#E2D9C6]">/</span>
-            <a href="${catPath(post.category)}" class="hover:text-[#445D84] transition">${post.category}</a>
+            <a href="${catPath(categorySlug)}">${escapeHtml(categoryName)}</a>
             <span class="text-[#E2D9C6]">/</span>
-            <span class="text-[#8B786D]">${post.title}</span>
+            <span class="text-[#63534B]">${title}</span>
         </nav>
 
-        <article class="bg-white rounded-3xl shadow-xl border border-[#E2D9C6] overflow-hidden">
-            <div class="relative">
-                ${cover}
-            </div>
-            <div class="p-6 sm:p-10">
-                <div class="flex flex-wrap items-center gap-5 text-sm text-gray-500 mb-5">
-                    <span class="flex items-center gap-1.5">${svgIcon('icon-calendar', 'icon--sm text-[#445D84]')} ${formatPostDate(post.published_at)}</span>
-                    <span class="flex items-center gap-1.5">${svgIcon('icon-eye', 'icon--sm text-[#445D84]')} ${faNum(post.views)} بازدید</span>
-                    <a href="${catPath(post.category)}" class="flex items-center gap-1.5 text-[#445D84] font-bold">
-                        ${svgIcon('icon-filter', 'icon--sm')} ${post.category}
+        <article class="blog-article">
+            ${cover}
+            <div class="blog-article__body">
+                <div class="blog-article__meta">
+                    <a href="${catPath(categorySlug)}" class="blog-article__meta-category">
+                        ${escapeHtml(categoryName)}
                     </a>
+                    ${authorHtml}
+                    <span class="blog-article__meta-item">${svgIcon('icon-calendar', 'icon--sm')} ${escapeHtml(formatPostDate(post.published_at))}</span>
+                    <span class="blog-article__meta-item">${svgIcon('icon-eye', 'icon--sm')} ${escapeHtml(faNum(post.views))} بازدید</span>
                 </div>
 
-                <h1 class="text-2xl sm:text-3xl font-bold text-[#445D84] mb-6 leading-relaxed">${post.title}</h1>
+                <h1 class="blog-article__title">${title}</h1>
 
-                <div class="blog-content prose prose-lg max-w-none text-gray-700 leading-loose text-justify"
-                     id="postContent"></div>
+                <div class="blog-content" id="postContent"></div>
 
-                <div class="mt-10 pt-6 border-t border-[#E2D9C6] flex items-center justify-between flex-wrap gap-3">
-                    <a href="/blog/" class="inline-flex items-center gap-2 bg-[#445D84] text-white px-5 py-2.5 rounded-full text-sm font-bold hover:bg-[#344868] transition">
+                <div class="blog-article__footer">
+                    <a href="/blog/" class="blog-back-btn">
                         ${svgIcon('icon-arrow-right', 'icon--sm')} همه مطالب
                     </a>
-                    <div class="flex items-center gap-2 text-sm text-gray-500">
-                        <span>اشتراک‌گذاری:</span>
-                        <a href="https://t.me/share/url?url=${encodeURIComponent(`${SITE_URL}${postPath(post.slug)}`)}&text=${encodeURIComponent(post.title || '')}"
-                            target="_blank" rel="noopener noreferrer"
-                            class="bg-[#E2D9C6] text-[#445D84] w-9 h-9 rounded-full flex items-center justify-center hover:scale-110 transition" aria-label="اشتراک‌گذاری در تلگرام">
-                            ${svgIcon('icon-telegram', 'icon--sm')}
-                        </a>
-                    </div>
+                    <a href="https://t.me/share/url?url=${encodeURIComponent(`${SITE_URL}${postPath(post.slug)}`)}&text=${encodeURIComponent(post.title || '')}"
+                        target="_blank" rel="noopener noreferrer"
+                        class="blog-share-btn" aria-label="اشتراک‌گذاری در تلگرام">
+                        ${svgIcon('icon-telegram', 'icon--sm')}
+                    </a>
                 </div>
             </div>
         </article>
     `;
     if (window.refreshLucideIcons) window.refreshLucideIcons(container);
 
-    // content (HTML body from DB)
     const contentEl = document.getElementById('postContent');
     contentEl.innerHTML = post.content || '<p>محتوا به‌زودی تکمیل می‌شود.</p>';
 
@@ -378,8 +451,9 @@ function renderPost(post) {
 function updatePostSEO(post) {
     const title = `${post.title} | وبلاگ آموزشگاه فامو`;
     const desc = post.meta_description || post.excerpt || '';
-    const ogImage = post.cover_image || `${SITE_URL}/assets/images/poster_hero.webp`;
+    const ogImage = safeUrl(post.cover_image) || `${SITE_URL}/assets/images/poster_hero.webp`;
     const canonical = `${SITE_URL}${postPath(post.slug)}`;
+    const authorName = String(post.author_name || '').trim();
 
     document.title = title;
 
@@ -400,7 +474,6 @@ function updatePostSEO(post) {
     setMeta('meta[name="twitter:image"]', 'content', ogImage);
     setMeta('meta[name="twitter:image:alt"]', 'content', post.title || title);
 
-    // JSON-LD BlogPosting (syncs client-side when SSR did not hydrate)
     const schema = {
         '@context': 'https://schema.org',
         '@type': 'BlogPosting',
@@ -411,7 +484,9 @@ function updatePostSEO(post) {
         inLanguage: 'fa-IR',
         datePublished: post.published_at,
         dateModified: post.updated_at || post.published_at,
-        author: { '@id': `${SITE_URL}/#organization` },
+        author: authorName
+            ? { '@type': 'Person', name: authorName }
+            : { '@id': `${SITE_URL}/#organization` },
         publisher: {
             '@type': 'EducationalOrganization',
             '@id': `${SITE_URL}/#organization`,
@@ -431,24 +506,25 @@ function updatePostSEO(post) {
 }
 
 // ---------- Init ----------
-console.log('[blog.js] pageType:', document.body.dataset.page);
 const pageType = document.body.dataset.page;
 if (pageType === 'blog-index') {
-    console.log('[blog.js] Initializing blog-index');
     initBlogIndex();
 } else if (pageType === 'blog-post') {
-    console.log('[blog.js] Initializing blog-post');
     initBlogPost();
-} else {
-    console.warn('[blog.js] Unknown pageType:', pageType);
 }
 
-// Handle browser back/forward for category filter on blog index
+// Handle browser back/forward for category filter & pagination on blog index
 window.addEventListener('popstate', (event) => {
-    if (document.body.dataset.page === 'blog-index' && event.state && event.state.category !== undefined) {
-        const category = event.state.category || '';
+    if (document.body.dataset.page === 'blog-index') {
+        const category = event.state?.category ?? (getParam('category') || '');
+        const page = event.state?.page ?? Math.max(1, parseInt(getParam('page') || '1', 10));
         renderCategoryBadges(category);
-        loadPostList(category ? 'get_posts_by_category' : 'get_posts', category ? { category, page: 1 } : { page: 1 }, '/blog/', false);
+        loadPostList(
+            category ? 'get_posts_by_category' : 'get_posts',
+            category ? { category, page } : { page },
+            category,
+            false
+        );
     }
 });
 
@@ -468,7 +544,6 @@ function initMobileMenu() {
             mobileMenuBtn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
         });
 
-        // Close menu when clicking outside
         document.addEventListener('click', (e) => {
             if (!mobileMenu.contains(e.target) && !mobileMenuBtn.contains(e.target)) {
                 if (!mobileMenu.classList.contains('hidden')) {
@@ -481,10 +556,8 @@ function initMobileMenu() {
     }
 }
 
-// Initialize mobile menu when DOM is ready
 onReady(initMobileMenu);
 
-// Set current Persian year in footer
 const copyrightYear = document.getElementById('copyright-year');
 if (copyrightYear) {
     try {

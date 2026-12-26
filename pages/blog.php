@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../layouts/blog-helpers.php';
 $base = '/';
 $baseEsc = htmlspecialchars($base, ENT_QUOTES, 'UTF-8');
 $pageTitle = 'وبلاگ و مقالات آموزشی | آموزشگاه فامو بابل';
@@ -23,11 +24,28 @@ $page_libs = [
 $reqCategory = isset($_GET['category']) && is_string($_GET['category']) ? trim($_GET['category']) : '';
 $reqPage = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
 
+$ssrCategories = [];
 $ssrPosts = [];
-if (famo_env('HOME_SSR', '') !== '0' && $reqCategory === '' && $reqPage === 1) {
-    $res = famo_internal_api_get('/public/blog/posts?page=1', 2);
+$ssrPagination = ['page' => $reqPage, 'total_pages' => 1];
+
+if (famo_env('HOME_SSR', '') !== '0') {
+    $catRes = famo_internal_api_get('/public/blog/categories', 2);
+    if (is_array($catRes['json']['data'] ?? null)) {
+        $ssrCategories = array_values(array_filter($catRes['json']['data'], 'is_array'));
+    }
+
+    $postsEndpoint = $reqCategory !== ''
+        ? '/public/blog/categories/' . rawurlencode($reqCategory) . '/posts?page=' . $reqPage
+        : '/public/blog/posts?page=' . $reqPage;
+    $res = famo_internal_api_get($postsEndpoint, 2);
     if (is_array($res['json']['data']['posts'] ?? null)) {
         $ssrPosts = array_values(array_filter($res['json']['data']['posts'], 'is_array'));
+        if (is_array($res['json']['pagination'] ?? null)) {
+            $ssrPagination = [
+                'page'        => max(1, (int) ($res['json']['pagination']['page'] ?? $reqPage)),
+                'total_pages' => max(1, (int) ($res['json']['pagination']['total_pages'] ?? 1)),
+            ];
+        }
     }
 }
 $hasPostsSsr = count($ssrPosts) > 0;
@@ -39,104 +57,183 @@ $hasPostsSsr = count($ssrPosts) > 0;
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php include __DIR__ . '/../layouts/head-common.php'; ?>
 </head>
-<body class="font-family text-gray-800" data-page="blog-index">
+<body class="font-family text-gray-800 blog-page-shell" data-page="blog-index">
 
 <!-- Header -->
 <?php include __DIR__ . '/../layouts/header.php'; ?>
 
-<main id="main-content">
+<main id="main-content" class="flex-1">
 <!-- Blog Index -->
-<section class="pt-28 sm:pt-32 pb-12 gradient-bg text-white text-center">
-    <div class="container mx-auto px-4">
-        <nav aria-label="مسیر صفحه" class="text-xs sm:text-sm text-white/80 mb-4 flex justify-center flex-wrap items-center gap-2">
-            <a href="/" class="hover:text-white underline-offset-4 hover:underline">خانه</a>
+<section class="blog-hero">
+    <div class="blog-hero__inner">
+        <nav aria-label="مسیر صفحه" class="blog-hero__crumb">
+            <a href="/">خانه</a>
             <span aria-hidden="true">/</span>
             <span class="text-white font-semibold">وبلاگ و مقالات</span>
         </nav>
-        <h1 class="text-3xl sm:text-4xl font-bold mb-4 text-white">مقالات و راهنمای کنکور آموزشگاه فامو</h1>
-        <p class="text-white/85 max-w-2xl mx-auto text-base sm:text-lg leading-relaxed">
+        <h1 class="blog-hero__title">مقالات و راهنمای کنکور آموزشگاه فامو</h1>
+        <p class="blog-hero__subtitle">
             مقالات تخصصی روش مطالعه، برنامه‌ریزی کنکور، مدیریت استرس آزمون و راهنمای موفقیت در تیزهوشان
         </p>
     </div>
 </section>
 
 <!-- Category Badges -->
-<section class="py-8 px-4" aria-label="دسته‌بندی مقالات">
-    <div class="container mx-auto max-w-6xl">
-        <div id="categoryFilters" class="flex flex-wrap justify-center gap-2">
-            <a href="/blog/" class="shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold border transition bg-[#445D84] text-white border-[#445D84]">همه</a>
-            <a href="/blog/?category=کنکور" class="shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold border transition bg-white text-gray-600 border-[#E2D9C6] hover:bg-[#E2D9C6]">کنکور</a>
-            <a href="/blog/?category=تیزهوشان" class="shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold border transition bg-white text-gray-600 border-[#E2D9C6] hover:bg-[#E2D9C6]">تیزهوشان</a>
-            <a href="/blog/?category=مشاوره+تحصیلی" class="shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold border transition bg-white text-gray-600 border-[#E2D9C6] hover:bg-[#E2D9C6]">مشاوره تحصیلی</a>
-            <a href="/blog/?category=روش+مطالعه" class="shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold border transition bg-white text-gray-600 border-[#E2D9C6] hover:bg-[#E2D9C6]">روش مطالعه</a>
+<section class="blog-filters-section" aria-label="دسته‌بندی مقالات">
+    <div class="blog-filters-wrap">
+        <div id="categoryFilters" class="blog-filters">
+            <a href="/blog/" class="blog-filter-chip<?= $reqCategory === '' ? ' blog-filter-chip--active' : '' ?>">همه</a>
+<?php if (count($ssrCategories) > 0): ?>
+<?php foreach ($ssrCategories as $cat):
+    $cName = trim((string) ($cat['name'] ?? ''));
+    $cSlug = trim((string) ($cat['slug'] ?? $cName));
+    if ($cName === '') continue;
+    $isActive = $reqCategory !== '' && ($reqCategory === $cSlug || $reqCategory === $cName);
+?>
+            <a href="/blog/?category=<?= rawurlencode($cSlug) ?>" class="blog-filter-chip<?= $isActive ? ' blog-filter-chip--active' : '' ?>"><?= htmlspecialchars($cName, ENT_QUOTES, 'UTF-8') ?></a>
+<?php endforeach; ?>
+<?php else: ?>
+            <a href="/blog/?category=study-methods" class="blog-filter-chip<?= $reqCategory === 'study-methods' ? ' blog-filter-chip--active' : '' ?>">روش مطالعه</a>
+            <a href="/blog/?category=planning" class="blog-filter-chip<?= $reqCategory === 'planning' ? ' blog-filter-chip--active' : '' ?>">برنامه‌ریزی و مدیریت زمان</a>
+            <a href="/blog/?category=calm-and-focus" class="blog-filter-chip<?= $reqCategory === 'calm-and-focus' ? ' blog-filter-chip--active' : '' ?>">آرامش و تمرکز</a>
+            <a href="/blog/?category=math" class="blog-filter-chip<?= $reqCategory === 'math' ? ' blog-filter-chip--active' : '' ?>">ریاضی</a>
+<?php endif; ?>
         </div>
     </div>
 </section>
 
 <!-- Detailed Posts List -->
-<section class="py-8 px-4" aria-labelledby="blog-posts-heading">
+<section class="blog-list-section" aria-labelledby="blog-posts-heading">
     <h2 id="blog-posts-heading" class="sr-only">فهرست مقالات آموزشی</h2>
-    <div class="container mx-auto max-w-6xl space-y-8" id="postsContainer"<?= $hasPostsSsr ? ' data-ssr="1"' : ' data-has-fallback="1"' ?>>
+    <div class="blog-list-wrap">
+        <div class="blog-grid" id="postsContainer"<?= $hasPostsSsr ? ' data-ssr="1"' : ' data-has-fallback="1"' ?>>
 <?php if ($hasPostsSsr): ?>
 <?php foreach ($ssrPosts as $post):
     $postSlug = trim((string) ($post['slug'] ?? ''));
     $postTitle = trim((string) ($post['title'] ?? ''));
     $postExcerpt = trim((string) ($post['excerpt'] ?? ''));
+    $postCategory = trim((string) ($post['category_name'] ?? $post['category'] ?? ''));
+    $postAuthor = trim((string) ($post['author_name'] ?? ''));
+    $postCover = famo_blog_safe_url((string) ($post['cover_image'] ?? ''));
+    $postDate = famo_blog_format_date(isset($post['published_at']) ? (string) $post['published_at'] : null);
+    $postViews = famo_blog_fa_number($post['views'] ?? 0);
     $postHref = $postSlug !== '' ? '/blog/' . rawurlencode($postSlug) . '/' : '/blog/';
 ?>
-        <article class="bg-white rounded-2xl overflow-hidden shadow-lg border border-[#E2D9C6] hover-lift transition-all duration-300 hover:shadow-2xl group">
-            <a href="<?= htmlspecialchars($postHref, ENT_QUOTES, 'UTF-8') ?>" class="block">
-                <div class="p-6">
-                    <h3 class="text-lg font-bold text-[#445D84] mb-2 leading-snug"><?= htmlspecialchars($postTitle, ENT_QUOTES, 'UTF-8') ?></h3>
-                    <?php if ($postExcerpt !== ''): ?>
-                    <p class="text-sm text-gray-600 leading-relaxed line-clamp-3"><?= htmlspecialchars($postExcerpt, ENT_QUOTES, 'UTF-8') ?></p>
-                    <?php endif; ?>
-                    <span class="inline-flex items-center gap-1 mt-4 text-[#445D84] font-bold text-sm">
-                        ادامه مطلب
-                        <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
-                    </span>
-                </div>
-            </a>
-        </article>
+            <article class="blog-card">
+                <a href="<?= htmlspecialchars($postHref, ENT_QUOTES, 'UTF-8') ?>" class="blog-card__link">
+                    <div class="blog-card__media">
+                        <?php if ($postCover !== ''): ?>
+                        <img src="<?= htmlspecialchars($postCover, ENT_QUOTES, 'UTF-8') ?>" alt="تصویر شاخص: <?= htmlspecialchars($postTitle, ENT_QUOTES, 'UTF-8') ?>" loading="lazy" decoding="async" class="blog-card__img">
+                        <?php else: ?>
+                        <div class="blog-card__placeholder" aria-hidden="true">
+                            <i class="icon" data-lucide="file-text" aria-hidden="true"></i>
+                        </div>
+                        <?php endif; ?>
+                        <?php if ($postCategory !== ''): ?>
+                        <span class="blog-card__badge"><?= htmlspecialchars($postCategory, ENT_QUOTES, 'UTF-8') ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="blog-card__body">
+                        <div class="blog-card__meta">
+                            <span class="blog-card__meta-item">
+                                <i class="icon icon--sm" data-lucide="calendar" aria-hidden="true"></i>
+                                <?= htmlspecialchars($postDate, ENT_QUOTES, 'UTF-8') ?>
+                            </span>
+                            <span class="blog-card__meta-item">
+                                <i class="icon icon--sm" data-lucide="eye" aria-hidden="true"></i>
+                                <?= htmlspecialchars($postViews, ENT_QUOTES, 'UTF-8') ?> بازدید
+                            </span>
+                        </div>
+                        <h3 class="blog-card__title"><?= htmlspecialchars($postTitle, ENT_QUOTES, 'UTF-8') ?></h3>
+                        <?php if ($postExcerpt !== ''): ?>
+                        <p class="blog-card__excerpt"><?= htmlspecialchars($postExcerpt, ENT_QUOTES, 'UTF-8') ?></p>
+                        <?php endif; ?>
+                        <div class="blog-card__footer">
+                            <span class="blog-card__author">
+                                <?php if ($postAuthor !== ''): ?>
+                                <i class="icon icon--sm" data-lucide="user" aria-hidden="true"></i>
+                                <?= htmlspecialchars($postAuthor, ENT_QUOTES, 'UTF-8') ?>
+                                <?php endif; ?>
+                            </span>
+                            <span class="blog-card__cta">
+                                ادامه مطلب
+                                <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                    </div>
+                </a>
+            </article>
 <?php endforeach; ?>
 <?php else: ?>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <article class="bg-white rounded-2xl shadow-md border border-[#E2D9C6] p-6">
-                <h3 class="text-lg font-bold text-[#445D84] mb-2">راهنمای برنامه‌ریزی کنکور و امتحان نهایی</h3>
-                <p class="text-sm text-gray-600 leading-relaxed mb-4">چطور بین امتحانات نهایی متوسطه دوم و تست‌زنی کنکور تعادل بسازیم و با کارنامه هفتگی روند پیشرفت را کنترل کنیم.</p>
-                <a href="/courses/konkur-babol/" class="inline-flex items-center gap-1 text-[#445D84] font-bold text-sm hover:underline">
-                    مشاهده راهنمای کنکور بابل
-                    <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
-                </a>
-            </article>
-            <article class="bg-white rounded-2xl shadow-md border border-[#E2D9C6] p-6">
-                <h3 class="text-lg font-bold text-[#445D84] mb-2">مسیر آمادگی آزمون تیزهوشان ششم و نهم</h3>
-                <p class="text-sm text-gray-600 leading-relaxed mb-4">معرفی بخش‌های استعداد تحلیلی، سرعت و دقت و نحوه برنامه‌ریزی اصولی برای مدارس شهید بهشتی و فرزانگان بابل.</p>
-                <a href="/courses/tizhooshan-babol/" class="inline-flex items-center gap-1 text-[#445D84] font-bold text-sm hover:underline">
-                    مشاهده راهنمای تیزهوشان بابل
-                    <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
-                </a>
-            </article>
-            <article class="bg-white rounded-2xl shadow-md border border-[#E2D9C6] p-6">
-                <h3 class="text-lg font-bold text-[#445D84] mb-2">روش مطالعه مفهومی ریاضی و دروس تخصصی</h3>
-                <p class="text-sm text-gray-600 leading-relaxed mb-4">تکنیک‌های تثبیت پیش‌نیازها، رفع اشکال هدفمند و مرور منظم مباحث کلیدی در ریاضی، فیزیک، شیمی و زیست‌شناسی.</p>
-                <a href="/courses/math-babol/" class="inline-flex items-center gap-1 text-[#445D84] font-bold text-sm hover:underline">
-                    مشاهده برنامه ریاضی بابل
-                    <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
-                </a>
-            </article>
-            <article class="bg-white rounded-2xl shadow-md border border-[#E2D9C6] p-6">
-                <h3 class="text-lg font-bold text-[#445D84] mb-2">اصول مشاوره تحصیلی و تحلیل آزمون</h3>
-                <p class="text-sm text-gray-600 leading-relaxed mb-4">چگونه برنامه مطالعه شخصی‌سازی‌شده بنویسیم و از داده‌های آزمون‌های هفتگی برای رشد واقعی درصدها استفاده کنیم.</p>
-                <a href="/counseling-babol/" class="inline-flex items-center gap-1 text-[#445D84] font-bold text-sm hover:underline">
-                    آشنایی با مشاوره تحصیلی بابل
-                    <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
-                </a>
-            </article>
-        </div>
+            <div class="blog-fallback-grid">
+                <article class="blog-fallback-card">
+                    <h3 class="blog-card__title">راهنمای برنامه‌ریزی کنکور و امتحان نهایی</h3>
+                    <p class="blog-card__excerpt">چطور بین امتحانات نهایی متوسطه دوم و تست‌زنی کنکور تعادل بسازیم و با کارنامه هفتگی روند پیشرفت را کنترل کنیم.</p>
+                    <a href="/courses/konkur-babol/" class="blog-card__cta">
+                        مشاهده راهنمای کنکور بابل
+                        <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                    </a>
+                </article>
+                <article class="blog-fallback-card">
+                    <h3 class="blog-card__title">مسیر آمادگی آزمون تیزهوشان ششم و نهم</h3>
+                    <p class="blog-card__excerpt">معرفی بخش‌های استعداد تحلیلی، سرعت و دقت و نحوه برنامه‌ریزی اصولی برای مدارس شهید بهشتی و فرزانگان بابل.</p>
+                    <a href="/courses/tizhooshan-babol/" class="blog-card__cta">
+                        مشاهده راهنمای تیزهوشان بابل
+                        <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                    </a>
+                </article>
+                <article class="blog-fallback-card">
+                    <h3 class="blog-card__title">روش مطالعه مفهومی ریاضی و دروس تخصصی</h3>
+                    <p class="blog-card__excerpt">تکنیک‌های تثبیت پیش‌نیازها، رفع اشکال هدفمند و مرور منظم مباحث کلیدی در ریاضی، فیزیک، شیمی و زیست‌شناسی.</p>
+                    <a href="/courses/math-babol/" class="blog-card__cta">
+                        مشاهده برنامه ریاضی بابل
+                        <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                    </a>
+                </article>
+                <article class="blog-fallback-card">
+                    <h3 class="blog-card__title">اصول مشاوره تحصیلی و تحلیل آزمون</h3>
+                    <p class="blog-card__excerpt">چگونه برنامه مطالعه شخصی‌سازی‌شده بنویسیم و از داده‌های آزمون‌های هفتگی برای رشد واقعی درصدها استفاده کنیم.</p>
+                    <a href="/counseling-babol/" class="blog-card__cta">
+                        آشنایی با مشاوره تحصیلی بابل
+                        <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+                    </a>
+                </article>
+            </div>
 <?php endif; ?>
+        </div>
+        <nav id="pagination" aria-label="صفحه‌بندی مقالات" class="blog-pagination">
+<?php if ($hasPostsSsr && $ssrPagination['total_pages'] > 1):
+    $basePg = $reqCategory !== '' ? '/blog/?category=' . rawurlencode($reqCategory) : '/blog/';
+    $sep = str_contains($basePg, '?') ? '&amp;' : '?';
+    $curPage = $ssrPagination['page'];
+    $totPages = $ssrPagination['total_pages'];
+?>
+            <?php if ($curPage > 1): ?>
+            <a href="<?= $basePg . $sep ?>page=<?= $curPage - 1 ?>" class="blog-page-btn">
+                <i class="icon icon--sm" data-lucide="chevron-right" aria-hidden="true"></i>
+                قبلی
+            </a>
+            <?php else: ?>
+            <span class="blog-page-btn blog-page-btn--disabled" aria-disabled="true">
+                <i class="icon icon--sm" data-lucide="chevron-right" aria-hidden="true"></i>
+                قبلی
+            </span>
+            <?php endif; ?>
+            <span class="blog-page-info">صفحه <?= famo_blog_fa_digits($curPage) ?> از <?= famo_blog_fa_digits($totPages) ?></span>
+            <?php if ($curPage < $totPages): ?>
+            <a href="<?= $basePg . $sep ?>page=<?= $curPage + 1 ?>" class="blog-page-btn">
+                بعدی
+                <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+            </a>
+            <?php else: ?>
+            <span class="blog-page-btn blog-page-btn--disabled" aria-disabled="true">
+                بعدی
+                <i class="icon icon--sm" data-lucide="chevron-left" aria-hidden="true"></i>
+            </span>
+            <?php endif; ?>
+<?php endif; ?>
+        </nav>
     </div>
-    <nav id="pagination" aria-label="صفحه‌بندی مقالات" class="container mx-auto max-w-6xl mt-10"></nav>
 </section>
 </main>
 

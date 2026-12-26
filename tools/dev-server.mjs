@@ -709,8 +709,11 @@ function renderPhpPreviewFile(relPath, base = '/', vars = {}) {
       .replace(/<\?=\s*\(\$hasTestiSsr\s*&&\s*\$testiTotalPages\s*>\s*1\)\s*\?\s*famo_render_testimonials_pagination\(1,\s*\$testiTotalPages\)\s*:\s*''\s*\?>/g, (hasTestiSsr && testiTotalPages > 1) ? renderTestimonialsPagination(1, testiTotalPages) : '');
   } else if (relPath === 'pages/blog.php') {
     content = content
+      .replace(/<\?=\s*\$reqCategory\s*===\s*'[^']*'\s*\?\s*'[^']*'\s*:\s*'[^']*'\s*\?>/g, '')
+      .replace(/<\?php if \(count\(\$ssrCategories\) > 0\): \?>[\s\S]*?<\?php endforeach; \?>\s*<\?php else: \?>([\s\S]*?)<\?php endif; \?>/, (_m, fb) => fb)
       .replace(/<\?=\s*\$hasPostsSsr\s*\?\s*' data-ssr="1"'\s*:\s*' data-has-fallback="1"'\s*\?>/g, ' data-has-fallback="1"')
-      .replace(/<\?php if \(\$hasPostsSsr\): \?>[\s\S]*?<\?php else: \?>([\s\S]*?)<\?php endif; \?>/, (_m, fb) => fb);
+      .replace(/<\?php if \(\$hasPostsSsr\): \?>[\s\S]*?<\?php endforeach; \?>\s*<\?php else: \?>([\s\S]*?)<\?php endif; \?>/, (_m, fb) => fb)
+      .replace(/<\?php if \(\$hasPostsSsr && \$ssrPagination\['total_pages'\] > 1\):[\s\S]*?<\/nav>/, '</nav>');
   } else if (relPath === 'pages/post.php') {
     const isNotFound = !vars.blogSlug;
     content = content
