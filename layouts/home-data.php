@@ -5,13 +5,12 @@ require_once __DIR__ . '/../config.php';
 
 /**
  * Extensible endpoint map for homepage SSR data.
- * Adding another homepage feed (e.g. 'admissions' => '/public/admissions?featured=1')
- * is a single-line entry here.
  */
 const FAMO_HOME_DATA_ENDPOINTS = [
     'courses'      => '/public/courses',
     'instructors'  => '/public/instructors',
     'supporters'   => '/public/supporters',
+    'admissions'   => '/public/admissions?page=1&per_page=3',
     'testimonials' => '/public/testimonials?page=1&per_page=3',
 ];
 
@@ -22,6 +21,8 @@ const FAMO_HOME_CACHE_FILENAME           = 'home-data-v1.json';
 const FAMO_HOME_LOCK_FILENAME            = 'home-data-v1.lock';
 const FAMO_TESTI_CACHE_FILENAME          = 'testimonials-page1-v1.json';
 const FAMO_TESTI_LOCK_FILENAME           = 'testimonials-page1-v1.lock';
+const FAMO_ADMISSIONS_CACHE_FILENAME     = 'admissions-grouped-v1.json';
+const FAMO_ADMISSIONS_LOCK_FILENAME      = 'admissions-grouped-v1.lock';
 
 /**
  * Return an array keyed by every configured endpoint, all set to null.
@@ -103,12 +104,129 @@ function famo_home_normalize_testimonials(mixed $dataValue, mixed $rootPayload =
 }
 
 /**
+ * Normalize an admissions payload from either the live API shape
+ * (`{ data: { years: [...], items: [...] }, pagination: {...} }`) or a flat list (`{ data: [...] }`).
+ * Returns null when there are no valid admission items.
+ *
+ * @return ?array{items: array<int, array<string, mixed>>, years: array<int, int>, pagination: ?array<string, mixed>}
+ */
+function famo_home_normalize_admissions(mixed $dataValue, mixed $rootPayload = null): ?array
+{
+    if (!is_array($dataValue)) {
+        return null;
+    }
+
+    $rawItems = null;
+    $rawYears = [];
+    $pagination = null;
+
+    if (array_key_exists('items', $dataValue)) {
+        $rawItems = is_array($dataValue['items']) ? $dataValue['items'] : [];
+        if (isset($dataValue['years']) && is_array($dataValue['years'])) {
+            $rawYears = $dataValue['years'];
+        }
+        if (isset($dataValue['pagination']) && is_array($dataValue['pagination'])) {
+            $pagination = $dataValue['pagination'];
+        }
+    } elseif (array_is_list($dataValue)) {
+        $rawItems = $dataValue;
+    } else {
+        return null;
+    }
+
+    if (is_array($rootPayload)) {
+        if (count($rawYears) === 0 && isset($rootPayload['years']) && is_array($rootPayload['years'])) {
+            $rawYears = $rootPayload['years'];
+        }
+        if ($pagination === null && isset($rootPayload['pagination']) && is_array($rootPayload['pagination'])) {
+            $pagination = $rootPayload['pagination'];
+        }
+    }
+
+    $items = array_values(array_filter($rawItems, 'is_array'));
+    if (count($items) === 0) {
+        return null;
+    }
+
+    $years = array_values(array_filter(
+        array_map(static fn (mixed $y): int => is_numeric($y) ? (int) $y : 0, $rawYears),
+        static fn (int $y): bool => $y >= 1380 && $y <= 1450
+    ));
+
+    return [
+        'items'      => $items,
+        'years'      => $years,
+        'pagination' => $pagination,
+    ];
+}
+
+/**
+ * Normalize a grouped admissions payload (`{ years: [...], groups: [...] }`) for /results/ SSR.
+ *
+ * @return ?array{years: array<int, int>, groups: array<int, array<string, mixed>>}
+ */
+function famo_home_normalize_admissions_grouped(mixed $dataValue): ?array
+{
+    if (!is_array($dataValue)) {
+        return null;
+    }
+
+    $rawGroups = is_array($dataValue['groups'] ?? null) ? $dataValue['groups'] : [];
+    $groups = [];
+    foreach ($rawGroups as $group) {
+        if (!is_array($group)) {
+            continue;
+        }
+        $items = is_array($group['items'] ?? null)
+            ? array_values(array_filter($group['items'], 'is_array'))
+            : [];
+        if (count($items) === 0) {
+            continue;
+        }
+        $group['items'] = $items;
+        $groups[] = $group;
+    }
+
+    if (count($groups) === 0) {
+        return null;
+    }
+
+    $rawYears = is_array($dataValue['years'] ?? null) ? $dataValue['years'] : [];
+    $years = [];
+    foreach ($rawYears as $y) {
+        if (is_numeric($y)) {
+            $yi = (int) $y;
+            if ($yi >= 1380 && $yi <= 1450) {
+                $years[$yi] = $yi;
+            }
+        }
+    }
+    if (count($years) === 0) {
+        foreach ($groups as $group) {
+            $yi = (int) ($group['jalali_year'] ?? 0);
+            if ($yi >= 1380 && $yi <= 1450) {
+                $years[$yi] = $yi;
+            }
+        }
+    }
+    krsort($years, SORT_NUMERIC);
+
+    return [
+        'years'  => array_values($years),
+        'groups' => $groups,
+    ];
+}
+
+/**
  * Normalize any configured homepage endpoint value by key.
  *
  * @return ?array<mixed>
  */
 function famo_home_normalize_endpoint_value(string $key, mixed $dataValue, mixed $rootPayload = null): ?array
 {
+    if ($key === 'admissions') {
+        return famo_home_normalize_admissions($dataValue, $rootPayload);
+    }
     if ($key === 'testimonials') {
         return famo_home_normalize_testimonials($dataValue, $rootPayload);
     }
@@ -345,7 +463,7 @@ function famo_home_merge_results(array $fetched, ?array $previousCache, int $now
 }
 
 /**
- * Fetch and cache homepage SSR data (courses, instructors, supporters, testimonials).
+ * Fetch and cache homepage SSR data (courses, instructors, supporters, admissions, testimonials).
  *
  * Returns an associative array keyed by FAMO_HOME_DATA_ENDPOINTS.
  * Empty arrays/items are treated as null. Never throws; degrades gracefully on any issue.
@@ -478,6 +596,123 @@ function famo_testimonials_page_data(int $perPage = 9): ?array
                 return [
                     'ok'   => true,
                     'data' => famo_home_normalize_testimonials($decoded['data'], $decoded),
+                ];
+            }
+            return ['ok' => false, 'data' => null];
+        };
+
+        $canCache = is_dir($cacheDir) && is_writable($cacheDir);
+        if (!$canCache) {
+            $fetched = $fetchOnce();
+            return $fetched['ok'] ? $fetched['data'] : null;
+        }
+
+        $cached = famo_home_read_cache_file($cacheFile);
+        if ($cached !== null) {
+            $fetchedAt = (int) ($cached['fetched_at'] ?? 0);
+            $retryAfter = (int) ($cached['retry_after'] ?? 0);
+            if ($fetchedAt > 0 && ($now - $fetchedAt) < FAMO_HOME_CACHE_TTL_SECONDS) {
+                return $extractStale($cached, $now);
+            }
+            if ($retryAfter > 0 && $now < $retryAfter) {
+                return $extractStale($cached, $now);
+            }
+        }
+
+        $lockFp = @fopen($lockFile, 'c');
+        if ($lockFp === false) {
+            $fetched = $fetchOnce();
+            return $fetched['ok'] ? $fetched['data'] : null;
+        }
+
+        try {
+            if (!@flock($lockFp, LOCK_EX | LOCK_NB)) {
+                return $extractStale($cached, $now);
+            }
+
+            $freshCheck = famo_home_read_cache_file($cacheFile);
+            if ($freshCheck !== null) {
+                $fetchedAt = (int) ($freshCheck['fetched_at'] ?? 0);
+                $retryAfter = (int) ($freshCheck['retry_after'] ?? 0);
+                if (
+                    ($fetchedAt > 0 && ($now - $fetchedAt) < FAMO_HOME_CACHE_TTL_SECONDS)
+                    || ($retryAfter > 0 && $now < $retryAfter)
+                ) {
+                    return $extractStale($freshCheck, $now);
+                }
+                $cached = $freshCheck;
+            }
+
+            $fetched = $fetchOnce();
+            if ($fetched['ok']) {
+                $payload = [
+                    'fetched_at'  => $now,
+                    'retry_after' => 0,
+                    'data'        => $fetched['data'],
+                ];
+                famo_home_write_cache_atomic($cacheDir, $cacheFile, $payload);
+                return $fetched['data'];
+            }
+
+            $staleData = $extractStale($cached, $now);
+            $payload = [
+                'fetched_at'  => $staleData !== null ? (int) ($cached['fetched_at'] ?? 0) : 0,
+                'retry_after' => $now + FAMO_HOME_CACHE_RETRY_AFTER_SECOND,
+                'data'        => $staleData,
+            ];
+            famo_home_write_cache_atomic($cacheDir, $cacheFile, $payload);
+            return $staleData;
+        } finally {
+            @flock($lockFp, LOCK_UN);
+            @fclose($lockFp);
+        }
+    } catch (\Throwable) {
+        return null;
+    }
+}
+
+/**
+ * Fetch and cache grouped public admissions for /results/ SSR (60s TTL, 1h stale, 15s backoff).
+ * Respects HOME_SSR=0 kill switch. Never forwards visitor headers/IP. Never throws.
+ *
+ * @return ?array{years: array<int, int>, groups: array<int, array<string, mixed>>}
+ */
+function famo_admissions_grouped_data(): ?array
+{
+    try {
+        if (trim(famo_env('HOME_SSR', '')) === '0') {
+            return null;
+        }
+
+        $endpoint = '/public/admissions?group_by=year';
+        $now = time();
+        $cacheDir = __DIR__ . '/../storage/cache';
+        $cacheFile = $cacheDir . '/' . FAMO_ADMISSIONS_CACHE_FILENAME;
+        $lockFile = $cacheDir . '/' . FAMO_ADMISSIONS_LOCK_FILENAME;
+
+        $extractStale = static function (?array $cachedPayload, int $ts): ?array {
+            if (!is_array($cachedPayload)) {
+                return null;
+            }
+            $fetchedAt = (int) ($cachedPayload['fetched_at'] ?? 0);
+            if ($fetchedAt <= 0 || ($ts - $fetchedAt) > FAMO_HOME_CACHE_MAX_STALE_SECONDS) {
+                return null;
+            }
+            return famo_home_normalize_admissions_grouped($cachedPayload['data'] ?? null);
+        };
+
+        $fetchOnce = static function () use ($endpoint): array {
+            $res = famo_internal_api_get($endpoint, 2);
+            $decoded = $res['json'] ?? null;
+            if (
+                ($res['status'] ?? 0) === 200
+                && is_array($decoded)
+                && array_key_exists('data', $decoded)
+                && is_array($decoded['data'])
+            ) {
+                return [
+                    'ok'   => true,
+                    'data' => famo_home_normalize_admissions_grouped($decoded['data']),
                 ];
             }
             return ['ok' => false, 'data' => null];

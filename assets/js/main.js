@@ -988,19 +988,27 @@ async function loadHomeHighlights() {
 
     const tasks = [];
 
-    if (admBox) {
+    if (admBox && admBox.dataset.ssr !== '1') {
         tasks.push(
-            API.get('/public/admissions?featured=1')
+            API.get('/public/admissions?page=1&per_page=3')
                 .then((res) => {
-                    const list = Array.isArray(res?.data) ? res.data.slice(0, 3) : [];
+                    const rawList = Array.isArray(res?.data?.items)
+                        ? res.data.items
+                        : (Array.isArray(res?.data) ? res.data : []);
+                    const list = rawList.slice(0, 3);
                     if (list.length === 0) return;
                     admBox.innerHTML = list.map((item) => {
-                        const yearStr = item.year ? ` (${toPersianDigits(item.year)})` : '';
-                        const rankStr = item.rank ? ` — رتبه ${toPersianDigits(item.rank)}` : '';
+                        const yearVal = item.jalali_year ?? item.year;
+                        const yearStr = yearVal ? ` (${toPersianDigits(yearVal)})` : '';
+                        const rankRaw = String(item.rank_value ?? item.rank ?? '').trim();
+                        const rankLabel = rankRaw
+                            ? (rankRaw.startsWith('رتبه') ? rankRaw : `رتبه ${rankRaw}`)
+                            : '';
+                        const rankStr = rankLabel ? ` — ${toPersianDigits(rankLabel)}` : '';
                         return `
                             <div class="famo-excerpt-item">
                                 <p class="famo-excerpt-title">${esc(item.student_name || '')}${esc(yearStr)}</p>
-                                <p class="famo-excerpt-sub">${esc(item.result_title || '')}${esc(rankStr)}</p>
+                                <p class="famo-excerpt-sub">${esc(toPersianDigits(item.result_title || ''))}${esc(rankStr)}</p>
                             </div>
                         `;
                     }).join('');

@@ -23,6 +23,12 @@ $hasTeamSsr = is_array($homeData['instructors']) && is_array($homeData['supporte
 $ssrTeamTotal = count($ssrTeam);
 $ssrTeamOffMode = $hasTeamSsr && $ssrTeamTotal < 3;
 
+$ssrAdmPayload = is_array($homeData['admissions'] ?? null) ? $homeData['admissions'] : null;
+$ssrAdmItems = is_array($ssrAdmPayload['items'] ?? null)
+    ? array_slice(array_values(array_filter($ssrAdmPayload['items'], 'is_array')), 0, 3)
+    : [];
+$hasAdmissionsSsr = count($ssrAdmItems) > 0;
+
 $ssrTestiPayload = is_array($homeData['testimonials'] ?? null) ? $homeData['testimonials'] : null;
 $ssrTestiItems = is_array($ssrTestiPayload['items'] ?? null)
     ? array_slice(array_values(array_filter($ssrTestiPayload['items'], 'is_array')), 0, 2)
@@ -424,7 +430,7 @@ $page_libs = [
                         <p class="famo-highlight-desc">
                             فهرست نتایج و قبولی‌های مستند دانش‌آموزان فامو در کنکور سراسری، تیزهوشان، نمونه دولتی و المپیادهای علمی به تفکیک سال شمسی.
                         </p>
-                        <div id="homeAdmissionsExcerpt" class="famo-excerpt-list" aria-live="polite"></div>
+                        <div id="homeAdmissionsExcerpt" class="famo-excerpt-list" aria-live="polite"<?= $hasAdmissionsSsr ? ' data-ssr="1"' : '' ?>><?php if ($hasAdmissionsSsr): foreach ($ssrAdmItems as $aItem): echo famo_render_home_admission_excerpt($aItem); endforeach; endif; ?></div>
                     </div>
                     <div>
                         <a href="/results/"

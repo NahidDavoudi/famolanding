@@ -13,6 +13,7 @@ export const FAMO_HOME_DATA_ENDPOINTS = {
   courses: '/public/courses',
   instructors: '/public/instructors',
   supporters: '/public/supporters',
+  admissions: '/public/admissions?page=1&per_page=3',
   testimonials: '/public/testimonials?page=1&per_page=3',
 };
 
@@ -23,6 +24,8 @@ const CACHE_FILENAME = 'home-data-v1.json';
 const LOCK_FILENAME = 'home-data-v1.lock';
 const TESTI_CACHE_FILENAME = 'testimonials-page1-v1.json';
 const TESTI_LOCK_FILENAME = 'testimonials-page1-v1.lock';
+const ADM_CACHE_FILENAME = 'admissions-grouped-v1.json';
+const ADM_LOCK_FILENAME = 'admissions-grouped-v1.lock';
 
 export const FA_ICON_MAP = {
   'fa-home': 'icon-home', 'fa-book': 'icon-book', 'fa-book-open': 'icon-book',
@@ -383,6 +386,22 @@ export function renderStarsRow(ratingValue, size = 18, extraClass = '') {
   return `<div class="${escHtml(cls)}" aria-label="${escHtml(label)}">${stars}</div>`;
 }
 
+export function renderHomeAdmissionExcerpt(item) {
+  const studentName = strVal(item?.student_name).trim();
+  const resultTitle = strVal(item?.result_title).trim();
+  if (!studentName && !resultTitle) return '';
+  const yearRaw = strVal(item?.jalali_year ?? item?.year).trim();
+  const yearStr = yearRaw ? ` (${toPersianDigits(yearRaw)})` : '';
+  const rankRaw = strVal(item?.rank_value ?? item?.rank).trim();
+  let rankFormatted = '';
+  if (rankRaw) {
+    const rankLabel = rankRaw.startsWith('رتبه') ? rankRaw : `رتبه ${rankRaw}`;
+    rankFormatted = ` — ${toPersianDigits(rankLabel)}`;
+  }
+  const subText = `${toPersianDigits(resultTitle)}${rankFormatted}`;
+  return `<div class="famo-excerpt-item"><p class="famo-excerpt-title">${escHtml(studentName)}${escHtml(yearStr)}</p>${subText ? `<p class="famo-excerpt-sub">${escHtml(subText)}</p>` : ''}</div>`;
+}
+
 export function renderHomeTestimonialExcerpt(item) {
   const authorName = strVal(item?.author_name).trim();
   const authorMeta = strVal(item?.author_meta).trim();
@@ -494,6 +513,60 @@ function normalizeList(val) {
   return Array.isArray(val) && val.length > 0 ? val : null;
 }
 
+export function normalizeAdmissions(dataValue, rootPayload = null) {
+  if (!dataValue || typeof dataValue !== 'object') return null;
+  let rawItems = null;
+  let rawYears = [];
+  let pagination = null;
+
+  if (!Array.isArray(dataValue) && Object.prototype.hasOwnProperty.call(dataValue, 'items')) {
+    rawItems = Array.isArray(dataValue.items) ? dataValue.items : [];
+    if (Array.isArray(dataValue.years)) rawYears = dataValue.years;
+    if (dataValue.pagination && typeof dataValue.pagination === 'object') pagination = dataValue.pagination;
+  } else if (Array.isArray(dataValue)) {
+    rawItems = dataValue;
+  } else {
+    return null;
+  }
+
+  if (rootPayload && typeof rootPayload === 'object') {
+    if (rawYears.length === 0 && Array.isArray(rootPayload.years)) rawYears = rootPayload.years;
+    if (!pagination && rootPayload.pagination && typeof rootPayload.pagination === 'object') pagination = rootPayload.pagination;
+  }
+
+  const items = rawItems.filter((x) => x && typeof x === 'object');
+  if (items.length === 0) return null;
+  const years = rawYears
+    .map((y) => Number.parseInt(String(y), 10))
+    .filter((y) => Number.isInteger(y) && y >= 1380 && y <= 1450);
+  return { items, years, pagination };
+}
+
+export function normalizeAdmissionsGrouped(dataValue) {
+  if (!dataValue || typeof dataValue !== 'object') return null;
+  const rawGroups = Array.isArray(dataValue.groups) ? dataValue.groups : [];
+  const groups = [];
+  for (const g of rawGroups) {
+    if (!g || typeof g !== 'object') continue;
+    const items = Array.isArray(g.items) ? g.items.filter((x) => x && typeof x === 'object') : [];
+    if (items.length === 0) continue;
+    groups.push({ ...g, items });
+  }
+  if (groups.length === 0) return null;
+  const yearSet = new Set();
+  for (const y of Array.isArray(dataValue.years) ? dataValue.years : []) {
+    const yi = Number.parseInt(String(y), 10);
+    if (Number.isInteger(yi) && yi >= 1380 && yi <= 1450) yearSet.add(yi);
+  }
+  if (yearSet.size === 0) {
+    for (const g of groups) {
+      const yi = Number.parseInt(String(g.jalali_year ?? ''), 10);
+      if (Number.isInteger(yi) && yi >= 1380 && yi <= 1450) yearSet.add(yi);
+    }
+  }
+  return { years: Array.from(yearSet).sort((a, b) => b - a), groups };
+}
+
 export function normalizeTestimonials(dataValue, rootPayload = null) {
   if (!dataValue || typeof dataValue !== 'object') return null;
   let rawItems = null;
@@ -521,6 +594,7 @@ export function normalizeTestimonials(dataValue, rootPayload = null) {
 }
 
 function normalizeEndpointValue(key, dataValue, rootPayload = null) {
+  if (key === 'admissions') return normalizeAdmissions(dataValue, rootPayload);
   if (key === 'testimonials') return normalizeTestimonials(dataValue, rootPayload);
   return normalizeList(dataValue);
 }
@@ -596,7 +670,7 @@ function fetchJsonEndpoint(url, key = '') {
               finish({ ok: false, data: null, status });
               return;
             }
-            if (key !== 'testimonials' && !Array.isArray(decoded.data)) {
+            if (key !== 'testimonials' && key !== 'admissions' && !Array.isArray(decoded.data)) {
               finish({ ok: false, data: null, status });
               return;
             }
@@ -777,6 +851,130 @@ export async function famoHomeData(opts = {}) {
     }
   } catch {
     return emptyResult();
+  }
+}
+
+export async function famoAdmissionsGroupedData(opts = {}) {
+  try {
+    const killSwitch = (opts.homeSsr ?? envStr('HOME_SSR', '')).trim();
+    if (killSwitch === '0') return null;
+
+    const nowSec = typeof opts.nowSec === 'number' ? opts.nowSec : Math.floor(Date.now() / 1000);
+    const cacheDir = opts.cacheDir ?? path.join(ROOT_DIR, 'storage', 'cache');
+    const cacheFile = path.join(cacheDir, ADM_CACHE_FILENAME);
+    const lockFile = path.join(cacheDir, ADM_LOCK_FILENAME);
+    const apiBase = (opts.internalApiUrl ?? internalApiBase()).replace(/\/+$/, '');
+    const endpointUrl = `${apiBase}/public/admissions?group_by=year`;
+
+    const extractStale = (cachedPayload) => {
+      if (!cachedPayload || typeof cachedPayload !== 'object') return null;
+      const ts = Number(cachedPayload.fetched_at) || 0;
+      if (ts <= 0 || (nowSec - ts) > CACHE_MAX_STALE_SEC) return null;
+      return normalizeAdmissionsGrouped(cachedPayload.data);
+    };
+
+    let canCache = false;
+    try {
+      const st = fs.statSync(cacheDir);
+      if (st.isDirectory()) {
+        fs.accessSync(cacheDir, fs.constants.W_OK | fs.constants.R_OK);
+        canCache = true;
+      }
+    } catch {
+      canCache = false;
+    }
+
+    const fetchOnce = async () => {
+      return await new Promise((resolve) => {
+        let parsed;
+        try { parsed = new URL(endpointUrl); } catch { return resolve({ ok: false, data: null }); }
+        const transport = parsed.protocol === 'https:' ? https : http;
+        let done = false;
+        const finish = (v) => { if (!done) { done = true; resolve(v); } };
+        const req = transport.request(parsed, { method: 'GET', headers: { Accept: 'application/json' } }, (upRes) => {
+          const status = Number(upRes.statusCode || 0);
+          const chunks = [];
+          upRes.on('data', (c) => chunks.push(c));
+          upRes.on('end', () => {
+            if (status !== 200) return finish({ ok: false, data: null });
+            try {
+              const decoded = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+              if (!decoded || typeof decoded !== 'object' || !decoded.data || typeof decoded.data !== 'object') {
+                return finish({ ok: false, data: null });
+              }
+              finish({ ok: true, data: normalizeAdmissionsGrouped(decoded.data) });
+            } catch { finish({ ok: false, data: null }); }
+          });
+          upRes.on('error', () => finish({ ok: false, data: null }));
+        });
+        req.on('error', () => finish({ ok: false, data: null }));
+        req.end();
+      });
+    };
+
+    if (!canCache) {
+      const fetched = await fetchOnce();
+      return fetched.ok ? fetched.data : null;
+    }
+
+    let cached = readCacheFile(cacheFile);
+    if (cached) {
+      const fetchedAt = Number(cached.fetched_at) || 0;
+      const retryAfter = Number(cached.retry_after) || 0;
+      if (fetchedAt > 0 && (nowSec - fetchedAt) < CACHE_TTL_SEC) return extractStale(cached);
+      if (retryAfter > 0 && nowSec < retryAfter) return extractStale(cached);
+    }
+
+    if (activeLocks.has(lockFile)) return extractStale(cached);
+
+    let lockFd = null;
+    try {
+      lockFd = fs.openSync(lockFile, 'wx');
+      activeLocks.add(lockFile);
+    } catch (err) {
+      if (err && err.code === 'EEXIST') return extractStale(cached);
+      const fetched = await fetchOnce();
+      return fetched.ok ? fetched.data : null;
+    }
+
+    try {
+      const freshCheck = readCacheFile(cacheFile);
+      if (freshCheck) {
+        const fetchedAt = Number(freshCheck.fetched_at) || 0;
+        const retryAfter = Number(freshCheck.retry_after) || 0;
+        if (
+          (fetchedAt > 0 && (nowSec - fetchedAt) < CACHE_TTL_SEC) ||
+          (retryAfter > 0 && nowSec < retryAfter)
+        ) {
+          return extractStale(freshCheck);
+        }
+        cached = freshCheck;
+      }
+
+      const fetched = await fetchOnce();
+      if (fetched.ok) {
+        writeCacheAtomic(cacheDir, cacheFile, {
+          fetched_at: nowSec,
+          retry_after: 0,
+          data: fetched.data,
+        });
+        return fetched.data;
+      }
+
+      const staleData = extractStale(cached);
+      writeCacheAtomic(cacheDir, cacheFile, {
+        fetched_at: staleData ? (Number(cached?.fetched_at) || 0) : 0,
+        retry_after: nowSec + CACHE_RETRY_AFTER_SEC,
+        data: staleData,
+      });
+      return staleData;
+    } finally {
+      activeLocks.delete(lockFile);
+      try { if (lockFd !== null) fs.closeSync(lockFd); } catch {}
+      try { fs.unlinkSync(lockFile); } catch {}
+    }
+  } catch {
+    return null;
   }
 }
 

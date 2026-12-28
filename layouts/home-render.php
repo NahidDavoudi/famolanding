@@ -747,6 +747,37 @@ function famo_render_stars_row(mixed $ratingValue, int $size = 18, string $extra
 }
 
 /**
+ * Render one admission excerpt item for homepage #homeAdmissionsExcerpt.
+ *
+ * @param array<string, mixed> $item
+ */
+function famo_render_home_admission_excerpt(array $item): string
+{
+    $studentName = trim(famo_str($item['student_name'] ?? ''));
+    $resultTitle = trim(famo_str($item['result_title'] ?? ''));
+    if ($studentName === '' && $resultTitle === '') {
+        return '';
+    }
+
+    $yearRaw = trim(famo_str($item['jalali_year'] ?? ($item['year'] ?? '')));
+    $yearStr = $yearRaw !== '' ? ' (' . famo_to_persian_digits($yearRaw) . ')' : '';
+
+    $rankRaw = trim(famo_str($item['rank_value'] ?? ($item['rank'] ?? '')));
+    $rankFormatted = '';
+    if ($rankRaw !== '') {
+        $rankLabel = str_starts_with($rankRaw, 'رتبه') ? $rankRaw : 'رتبه ' . $rankRaw;
+        $rankFormatted = ' — ' . famo_to_persian_digits($rankLabel);
+    }
+
+    $subText = famo_to_persian_digits($resultTitle) . $rankFormatted;
+
+    return '<div class="famo-excerpt-item">'
+        . '<p class="famo-excerpt-title">' . famo_esc($studentName) . famo_esc($yearStr) . '</p>'
+        . ($subText !== '' ? '<p class="famo-excerpt-sub">' . famo_esc($subText) . '</p>' : '')
+        . '</div>';
+}
+
+/**
  * Render one testimonial excerpt item for homepage #homeTestimonialsExcerpt.
  *
  * @param array<string, mixed> $item

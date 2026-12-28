@@ -7,11 +7,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   famoHomeData,
+  famoAdmissionsGroupedData,
   famoTestimonialsPageData,
   renderCourseSlide,
   buildTeamList,
   renderTeamCards,
   renderTeamDots,
+  renderHomeAdmissionExcerpt,
   renderHomeTestimonialExcerpt,
   renderTestimonialSummary,
   renderTestimonialCard,
@@ -182,7 +184,52 @@ const SAMPLE_TESTIMONIALS_RESPONSE = {
   },
 };
 
-const EMPTY_HOME_RESULT = { courses: null, instructors: null, supporters: null, testimonials: null };
+const SAMPLE_ADMISSIONS_RESPONSE = {
+  success: true,
+  data: {
+    years: [1404, 1403],
+    items: [
+      {
+        id: 11,
+        student_name: 'علی رضایی',
+        jalali_year: 1404,
+        exam_type: 'konkur',
+        field: 'تجربی',
+        result_title: 'پزشکی دانشگاه علوم پزشکی بابل',
+        rank_value: '245',
+        is_featured: true,
+      },
+      {
+        id: 12,
+        student_name: 'نگار کریمی',
+        jalali_year: 1404,
+        exam_type: 'tizhooshan',
+        field: 'نهم',
+        result_title: 'قبولی فرزانگان بابل',
+        rank_value: 'رتبه 12',
+        is_featured: false,
+      },
+    ],
+  },
+  pagination: { page: 1, per_page: 3, total: 2, total_pages: 1 },
+};
+
+const SAMPLE_ADMISSIONS_GROUPED_RESPONSE = {
+  success: true,
+  data: {
+    years: [1404],
+    groups: [
+      {
+        jalali_year: 1404,
+        count: 2,
+        items: SAMPLE_ADMISSIONS_RESPONSE.data.items,
+      },
+    ],
+  },
+  pagination: null,
+};
+
+const EMPTY_HOME_RESULT = { courses: null, instructors: null, supporters: null, admissions: null, testimonials: null };
 
 test('PHP SSR files conform to strict types, security, curl_multi, flock, atomic rename, testimonials SSR, and kill switch', () => {
   const homeDataPhp = fs.readFileSync(path.join(ROOT_DIR, 'layouts/home-data.php'), 'utf8');
@@ -199,7 +246,9 @@ test('PHP SSR files conform to strict types, security, curl_multi, flock, atomic
 
   // Data layer requirements
   assert.match(homeDataPhp, /function famo_home_data\(/);
+  assert.match(homeDataPhp, /function famo_admissions_grouped_data\(/);
   assert.match(homeDataPhp, /function famo_testimonials_page_data\(/);
+  assert.match(homeDataPhp, /'admissions'\s*=>\s*'\/public\/admissions\?page=1&per_page=3'/);
   assert.match(homeDataPhp, /'testimonials'\s*=>\s*'\/public\/testimonials\?page=1&per_page=3'/);
   assert.match(homeDataPhp, /curl_multi_init/);
   assert.match(homeDataPhp, /curl_multi_exec/);
@@ -211,16 +260,18 @@ test('PHP SSR files conform to strict types, security, curl_multi, flock, atomic
   assert.match(homeDataPhp, /@?rename\(/);
   assert.match(homeDataPhp, /HOME_SSR/);
   assert.match(homeDataPhp, /home-data-v1\.json/);
+  assert.match(homeDataPhp, /admissions-grouped-v1\.json/);
   assert.match(homeDataPhp, /testimonials-page1-v1\.json/);
   assert.match(homeDataPhp, /retry_after/);
   assert.match(homeDataPhp, /fetched_at/);
   // Never forward visitor headers/IP
   assert.doesNotMatch(homeDataPhp, /\$_SERVER|X-Forwarded-For|REMOTE_ADDR|HTTP_USER_AGENT/i);
 
-  // Render layer security + testimonials renderers
+  // Render layer security + admissions & testimonials renderers
   assert.match(homeRenderPhp, /ENT_QUOTES\s*\|\s*ENT_SUBSTITUTE/);
   assert.match(homeRenderPhp, /\/\^#\(\[0-9a-f\]\{3\}\|\[0-9a-f\]\{6\}\)\$\/i/);
   assert.match(homeRenderPhp, /https:\/\/api\.famoacademy\.ir\/uploads/);
+  assert.match(homeRenderPhp, /function famo_render_home_admission_excerpt\(/);
   assert.match(homeRenderPhp, /function famo_render_home_testimonial_excerpt\(/);
   assert.match(homeRenderPhp, /function famo_render_testimonial_summary\(/);
   assert.match(homeRenderPhp, /function famo_render_testimonial_card\(/);
@@ -230,27 +281,35 @@ test('PHP SSR files conform to strict types, security, curl_multi, flock, atomic
   assert.match(indexPhp, /require_once __DIR__ \. '\/layouts\/home-data\.php';/);
   assert.match(indexPhp, /require_once __DIR__ \. '\/layouts\/home-render\.php';/);
   assert.match(indexPhp, /famo_home_data\(\)/);
+  assert.match(indexPhp, /famo_render_home_admission_excerpt\(/);
   assert.match(indexPhp, /famo_render_home_testimonial_excerpt\(/);
   assert.match(indexPhp, /famo_build_testimonials_schema\(/);
+  assert.match(indexPhp, /id="homeAdmissionsExcerpt"[^>]*\$hasAdmissionsSsr/);
   assert.match(indexPhp, /id="homeTestimonialsExcerpt"[^>]*\$hasTestimonialsSsr/);
   assert.match(indexPhp, /data-ssr="1"/);
   assert.match(indexPhp, /data-ssr-total="/);
 
   // results.php wiring
   assert.match(resultsPhp, /require_once __DIR__ \. '\/\.\.\/layouts\/home-data\.php';/);
+  assert.match(resultsPhp, /famo_admissions_grouped_data\(\)/);
+  assert.match(resultsPhp, /data-ssr-years="/);
   assert.match(resultsPhp, /famo_testimonials_page_data\(9\)/);
   assert.match(resultsPhp, /famo_render_testimonial_summary\(/);
   assert.match(resultsPhp, /famo_render_testimonial_card\(/);
   assert.match(resultsPhp, /famo_build_testimonials_schema\(/);
   assert.match(resultsPhp, /data-ssr-total-pages="/);
 
-  // JS hydration skips SSR sections
+  // JS hydration skips SSR sections & supports { items } admissions shape
+  assert.match(mainJs, /admBox && admBox\.dataset\.ssr !== '1'/);
+  assert.match(mainJs, /res\?\.data\?\.items/);
+  assert.match(mainJs, /jalali_year/);
+  assert.match(mainJs, /rank_value/);
   assert.match(mainJs, /testiBox && testiBox\.dataset\.ssr !== '1'/);
   assert.match(testiJs, /listEl\.dataset\.ssr === '1'/);
   assert.match(testiJs, /ssrTotalPages/);
 });
 
-test('Warm cache makes zero API calls within 60s TTL; cold fetch runs concurrently across all 4 endpoints', async () => {
+test('Warm cache makes zero API calls within 60s TTL; cold fetch runs concurrently across all 5 endpoints', async () => {
   const cacheDir = makeTempCacheDir();
   const mock = await makeMockApi((pathname, _req, res) => {
     setTimeout(() => {
@@ -258,6 +317,7 @@ test('Warm cache makes zero API calls within 60s TTL; cold fetch runs concurrent
       if (pathname === '/api/v1/public/courses') return res.end(JSON.stringify({ success: true, data: SAMPLE_COURSES }));
       if (pathname === '/api/v1/public/instructors') return res.end(JSON.stringify({ success: true, data: SAMPLE_INSTRUCTORS }));
       if (pathname === '/api/v1/public/supporters') return res.end(JSON.stringify({ success: true, data: SAMPLE_SUPPORTERS }));
+      if (pathname === '/api/v1/public/admissions') return res.end(JSON.stringify(SAMPLE_ADMISSIONS_RESPONSE));
       if (pathname === '/api/v1/public/testimonials') return res.end(JSON.stringify(SAMPLE_TESTIMONIALS_RESPONSE));
       res.writeHead(404);
       res.end('{}');
@@ -272,15 +332,17 @@ test('Warm cache makes zero API calls within 60s TTL; cold fetch runs concurrent
     assert.equal(first.courses.length, 5);
     assert.equal(first.instructors.length, 2);
     assert.equal(first.supporters.length, 1);
+    assert.equal(first.admissions.items.length, 2);
+    assert.deepEqual(first.admissions.years, [1404, 1403]);
     assert.equal(first.testimonials.items.length, 2);
     assert.equal(first.testimonials.summary.total_approved, 12);
-    assert.equal(mock.log.length, 4, 'Cold fetch calls all 4 endpoints once');
-    assert.ok(elapsed < 480, `Expected concurrent fetch (<480ms for 4×180ms), got ${elapsed}ms`);
+    assert.equal(mock.log.length, 5, 'Cold fetch calls all 5 endpoints once');
+    assert.ok(elapsed < 480, `Expected concurrent fetch (<480ms for 5×180ms), got ${elapsed}ms`);
     assert.ok(mock.log.every((r) => r.accept === 'application/json' && !r.hasXff));
 
     // Warm cache within 60s -> zero API calls
     const second = await famoHomeData({ internalApiUrl: mock.url, cacheDir, nowSec: 1059 });
-    assert.equal(mock.log.length, 4, 'Warm cache must make 0 API calls');
+    assert.equal(mock.log.length, 5, 'Warm cache must make 0 API calls');
     assert.deepEqual(second, first);
   } finally {
     await mock.close();
@@ -299,6 +361,8 @@ test('HOME_SSR=0 kill switch returns all nulls immediately with zero API calls (
     assert.deepEqual(res, EMPTY_HOME_RESULT);
     const testiRes = await famoTestimonialsPageData({ internalApiUrl: mock.url, cacheDir, homeSsr: '0' });
     assert.equal(testiRes, null);
+    const admRes = await famoAdmissionsGroupedData({ internalApiUrl: mock.url, cacheDir, homeSsr: '0' });
+    assert.equal(admRes, null);
     assert.equal(mock.log.length, 0);
   } finally {
     await mock.close();
@@ -331,6 +395,9 @@ test('Failure modes: unreachable API, 500, 429 + retry_after backoff, invalid JS
     }
     if (statusMode === 'empty') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (pathname.endsWith('admissions')) {
+        return res.end(JSON.stringify({ success: true, data: { years: [], items: [] } }));
+      }
       if (pathname.endsWith('testimonials')) {
         return res.end(JSON.stringify({ success: true, data: { items: [], summary: { total_approved: 0, average_rating: 0 } } }));
       }
@@ -342,6 +409,7 @@ test('Failure modes: unreachable API, 500, 429 + retry_after backoff, invalid JS
         return res.end('fail');
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (pathname.endsWith('admissions')) return res.end(JSON.stringify(SAMPLE_ADMISSIONS_RESPONSE));
       if (pathname.endsWith('testimonials')) return res.end(JSON.stringify(SAMPLE_TESTIMONIALS_RESPONSE));
       return res.end(JSON.stringify({
         success: true,
@@ -355,35 +423,36 @@ test('Failure modes: unreachable API, 500, 429 + retry_after backoff, invalid JS
   try {
     const r429 = await famoHomeData({ internalApiUrl: mock429.url, cacheDir: dir2, nowSec: 3000 });
     assert.deepEqual(r429, EMPTY_HOME_RESULT);
-    assert.equal(mock429.log.length, 4);
+    assert.equal(mock429.log.length, 5);
 
     // 10s later (< 15s retry_after): MUST NOT hit API again
     const rBackoff = await famoHomeData({ internalApiUrl: mock429.url, cacheDir: dir2, nowSec: 3010 });
     assert.deepEqual(rBackoff, EMPTY_HOME_RESULT);
-    assert.equal(mock429.log.length, 4, 'Must respect retry_after=15s backoff');
+    assert.equal(mock429.log.length, 5, 'Must respect retry_after=15s backoff');
 
     // 16s later: retries (test 500)
     statusMode = 500;
     const r500 = await famoHomeData({ internalApiUrl: mock429.url, cacheDir: dir2, nowSec: 3016 });
     assert.deepEqual(r500, EMPTY_HOME_RESULT);
-    assert.equal(mock429.log.length, 8);
+    assert.equal(mock429.log.length, 10);
 
     // Invalid JSON after backoff
     statusMode = 'badjson';
     const rBad = await famoHomeData({ internalApiUrl: mock429.url, cacheDir: dir2, nowSec: 3032 });
     assert.deepEqual(rBad, EMPTY_HOME_RESULT);
 
-    // Empty arrays / empty testimonials items treated as null
+    // Empty arrays / empty admissions & testimonials items treated as null
     statusMode = 'empty';
     const rEmpty = await famoHomeData({ internalApiUrl: mock429.url, cacheDir: dir2, nowSec: 3048 });
     assert.deepEqual(rEmpty, EMPTY_HOME_RESULT);
 
-    // Partial failure: courses, instructors, testimonials succeed; supporters fails -> supporters is null
+    // Partial failure: courses, instructors, admissions, testimonials succeed; supporters fails -> supporters is null
     statusMode = 'partial';
     const rPartial = await famoHomeData({ internalApiUrl: mock429.url, cacheDir: dir2, nowSec: 3120 });
     assert.equal(rPartial.courses.length, 5);
     assert.equal(rPartial.instructors.length, 2);
     assert.equal(rPartial.supporters, null);
+    assert.equal(rPartial.admissions.items.length, 2);
     assert.equal(rPartial.testimonials.items.length, 2);
   } finally {
     await mock429.close();
@@ -402,6 +471,13 @@ test('Stale cache (<= 1h) served when API fails; expired (> 1h) returns null (ho
     res.writeHead(200, { 'Content-Type': 'application/json' });
     if (pathname.endsWith('courses')) return res.end(JSON.stringify({ success: true, data: SAMPLE_COURSES }));
     if (pathname.endsWith('instructors')) return res.end(JSON.stringify({ success: true, data: SAMPLE_INSTRUCTORS }));
+    if (pathname.endsWith('admissions')) {
+      return res.end(JSON.stringify(
+        _req.url && _req.url.includes('group_by=year')
+          ? SAMPLE_ADMISSIONS_GROUPED_RESPONSE
+          : SAMPLE_ADMISSIONS_RESPONSE,
+      ));
+    }
     if (pathname.endsWith('testimonials')) return res.end(JSON.stringify(SAMPLE_TESTIMONIALS_RESPONSE));
     return res.end(JSON.stringify({ success: true, data: SAMPLE_SUPPORTERS }));
   });
@@ -409,7 +485,12 @@ test('Stale cache (<= 1h) served when API fails; expired (> 1h) returns null (ho
   try {
     const warm = await famoHomeData({ internalApiUrl: mock.url, cacheDir, nowSec: 10000 });
     assert.equal(warm.courses.length, 5);
+    assert.equal(warm.admissions.items.length, 2);
     assert.equal(warm.testimonials.items.length, 2);
+
+    const warmAdmPage = await famoAdmissionsGroupedData({ internalApiUrl: mock.url, cacheDir, nowSec: 10000 });
+    assert.equal(warmAdmPage.groups.length, 1);
+    assert.deepEqual(warmAdmPage.years, [1404]);
 
     const warmPage = await famoTestimonialsPageData({ internalApiUrl: mock.url, cacheDir, nowSec: 10000, perPage: 9 });
     assert.equal(warmPage.items.length, 2);
@@ -421,7 +502,11 @@ test('Stale cache (<= 1h) served when API fails; expired (> 1h) returns null (ho
     assert.equal(stale.courses.length, 5);
     assert.equal(stale.instructors.length, 2);
     assert.equal(stale.supporters.length, 1);
+    assert.equal(stale.admissions.items.length, 2);
     assert.equal(stale.testimonials.items.length, 2);
+
+    const staleAdmPage = await famoAdmissionsGroupedData({ internalApiUrl: mock.url, cacheDir, nowSec: 10600 });
+    assert.equal(staleAdmPage.groups.length, 1);
 
     const stalePage = await famoTestimonialsPageData({ internalApiUrl: mock.url, cacheDir, nowSec: 10600, perPage: 9 });
     assert.equal(stalePage.items.length, 2);
@@ -429,6 +514,9 @@ test('Stale cache (<= 1h) served when API fails; expired (> 1h) returns null (ho
     // > 1 hour later (13700 - 10000 = 3700 > 3600) and API still down -> returns nulls
     const expired = await famoHomeData({ internalApiUrl: mock.url, cacheDir, nowSec: 13700 });
     assert.deepEqual(expired, EMPTY_HOME_RESULT);
+
+    const expiredAdmPage = await famoAdmissionsGroupedData({ internalApiUrl: mock.url, cacheDir, nowSec: 13700 });
+    assert.equal(expiredAdmPage, null);
 
     const expiredPage = await famoTestimonialsPageData({ internalApiUrl: mock.url, cacheDir, nowSec: 13700, perPage: 9 });
     assert.equal(expiredPage, null);
@@ -444,6 +532,7 @@ test('Missing or read-only cache dir degrades cleanly without errors; concurrent
       res.writeHead(200, { 'Content-Type': 'application/json' });
       if (pathname.endsWith('courses')) return res.end(JSON.stringify({ success: true, data: SAMPLE_COURSES }));
       if (pathname.endsWith('instructors')) return res.end(JSON.stringify({ success: true, data: SAMPLE_INSTRUCTORS }));
+      if (pathname.endsWith('admissions')) return res.end(JSON.stringify(SAMPLE_ADMISSIONS_RESPONSE));
       if (pathname.endsWith('testimonials')) return res.end(JSON.stringify(SAMPLE_TESTIMONIALS_RESPONSE));
       return res.end(JSON.stringify({ success: true, data: SAMPLE_SUPPORTERS }));
     }, 120);
@@ -458,12 +547,14 @@ test('Missing or read-only cache dir degrades cleanly without errors; concurrent
       cacheDir: path.join(os.tmpdir(), 'famo-nonexistent-cache-dir-xyz'),
     });
     assert.equal(missingRes.courses.length, 5);
+    assert.equal(missingRes.admissions.items.length, 2);
     assert.equal(missingRes.testimonials.items.length, 2);
 
     // Read-only dir -> degrades to no caching without error
     fs.chmodSync(roDir, 0o555);
     const roRes = await famoHomeData({ internalApiUrl: mock.url, cacheDir: roDir });
     assert.equal(roRes.courses.length, 5);
+    assert.equal(roRes.admissions.items.length, 2);
     assert.equal(roRes.testimonials.items.length, 2);
     fs.chmodSync(roDir, 0o755);
 
@@ -473,7 +564,7 @@ test('Missing or read-only cache dir degrades cleanly without errors; concurrent
       famoHomeData({ internalApiUrl: mock.url, cacheDir: concDir, nowSec: 50000 }),
       famoHomeData({ internalApiUrl: mock.url, cacheDir: concDir, nowSec: 50000 }),
     ]);
-    assert.equal(mock.log.length - logBefore, 4, 'Only one request should hit the API (4 endpoints)');
+    assert.equal(mock.log.length - logBefore, 5, 'Only one request should hit the API (5 endpoints)');
     const results = [rA, rB];
     assert.equal(results.filter((r) => r.courses !== null).length, 1);
     assert.equal(results.filter((r) => r.courses === null).length, 1);
@@ -485,7 +576,18 @@ test('Missing or read-only cache dir degrades cleanly without errors; concurrent
   }
 });
 
-test('Testimonials SSR renderers & Schema.org builder output valid HTML, stars, tags, pagination, and real-only JSON-LD', () => {
+test('Admissions & Testimonials SSR renderers & Schema.org builder output valid HTML, Persian digits, stars, tags, pagination, and real-only JSON-LD', () => {
+  const admHtml1 = renderHomeAdmissionExcerpt(SAMPLE_ADMISSIONS_RESPONSE.data.items[0]);
+  assert.match(admHtml1, /class="famo-excerpt-item"/);
+  assert.match(admHtml1, /علی رضایی \(۱۴۰۴\)/);
+  assert.match(admHtml1, /پزشکی دانشگاه علوم پزشکی بابل — رتبه ۲۴۵/);
+
+  const admHtml2 = renderHomeAdmissionExcerpt(SAMPLE_ADMISSIONS_RESPONSE.data.items[1]);
+  assert.match(admHtml2, /قبولی فرزانگان بابل — رتبه ۱۲/);
+  assert.doesNotMatch(admHtml2, /رتبه رتبه/);
+
+  assert.equal(renderHomeAdmissionExcerpt({}), '');
+
   const item = SAMPLE_TESTIMONIALS_RESPONSE.data.items[0];
   const summary = SAMPLE_TESTIMONIALS_RESPONSE.data.summary;
 
@@ -588,6 +690,17 @@ test('Security: XSS tags, quotes, javascript:/data: URLs, and invalid hex colour
   assert.doesNotMatch(evilTeamHtml, /javascript:/i);
   assert.match(evilTeamHtml, /class="inst-avatar inst-avatar-ph"/);
   assert.doesNotMatch(evilDotsHtml, /<script>/i);
+
+  const evilAdmHtml = renderHomeAdmissionExcerpt({
+    student_name: '<script>alert("a")</script>',
+    jalali_year: 1404,
+    result_title: '<img src=x onerror=alert(1)>',
+    rank_value: '" onclick="evil()',
+  });
+  assert.doesNotMatch(evilAdmHtml, /<script>/i);
+  assert.doesNotMatch(evilAdmHtml, /<img[^>]*onerror=/i);
+  assert.doesNotMatch(evilAdmHtml, /onclick="/i);
+  assert.match(evilAdmHtml, /&lt;script&gt;/);
 
   const evilTesti = {
     author_name: '<script>alert("t")</script>',

@@ -18,10 +18,14 @@ $breadcrumbs = [
     ['name' => 'نتایج، قبولی‌ها و نظرات', 'url' => $resultsUrl],
 ];
 
-// Fail-soft SSR hydration for Admissions & Testimonials so crawlers never see an empty/error page
-$admApiRes = famo_internal_api_get('/public/admissions?group_by=year', 2);
-$admData = is_array($admApiRes['json']['data'] ?? null) ? $admApiRes['json']['data'] : [];
-$ssrAdmGroups = is_array($admData['groups'] ?? null) ? array_values(array_filter($admData['groups'], 'is_array')) : [];
+// Fail-soft SSR hydration for Admissions & Testimonials (60s cache + 1h stale) so crawlers never see an empty/error page
+$ssrAdmPayload = famo_admissions_grouped_data();
+$ssrAdmGroups = is_array($ssrAdmPayload['groups'] ?? null)
+    ? array_values(array_filter($ssrAdmPayload['groups'], 'is_array'))
+    : [];
+$ssrAdmYears = is_array($ssrAdmPayload['years'] ?? null)
+    ? array_values(array_filter($ssrAdmPayload['years'], static fn (mixed $y): bool => is_numeric($y)))
+    : [];
 $hasAdmSsr = count($ssrAdmGroups) > 0;
 
 $ssrTestiPayload = famo_testimonials_page_data(9);
@@ -118,7 +122,7 @@ $page_libs = [
                 </div>
             </div>
 
-            <div id="admissionsContainer" class="famo-adm-groups" aria-busy="false"<?= $hasAdmSsr ? ' data-ssr="1"' : ' data-has-fallback="1"' ?>>
+            <div id="admissionsContainer" class="famo-adm-groups" aria-busy="false"<?= $hasAdmSsr ? ' data-ssr="1"' . (count($ssrAdmYears) > 0 ? ' data-ssr-years="' . famo_esc(implode(',', $ssrAdmYears)) . '"' : '') : ' data-has-fallback="1"' ?>>
 <?php if ($hasAdmSsr): ?>
                 <?php foreach ($ssrAdmGroups as $group): ?>
                     <?php
