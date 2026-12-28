@@ -80,6 +80,9 @@ RewriteRule ^sitemap-blog\.xml$ sitemap-blog.php [L]
 # Weekly exam result share links
 RewriteRule ^r/([A-Za-z0-9_-]{32,64})/?$ r.php?token=$1 [L,QSA]
 
+# Practice quiz summary share links (sent to supporters via Telegram)
+RewriteRule ^q/([A-Za-z0-9_-]{32,64})/?$ q.php?token=$1 [L,QSA]
+
 # Prevent stale browser/proxy caching of sitemap.xml
 <IfModule mod_headers.c>
     <Files "sitemap.xml">
