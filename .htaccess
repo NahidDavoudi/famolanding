@@ -41,6 +41,21 @@ RewriteRule ^pages/post\.php$ /blog/%1/? [R=301,L,NE]
 RewriteCond %{THE_REQUEST} \s/+pages/post\.php[\s?] [NC]
 RewriteRule ^pages/post\.php$ /blog/? [R=301,L]
 
+# Legacy clean URLs from the previous site structure
+RewriteRule ^testimonials/?$ /results/? [R=301,L,NC]
+RewriteRule ^areas/amirkola/?$ /locations/amirkola/? [R=301,L,NC]
+RewriteRule ^areas/mazandaran/?$ /locations/babolsar-mazandaran/? [R=301,L,NC]
+
+# Explicit index.php canonicalization for subdirectories
+RewriteCond %{THE_REQUEST} \s/+courses/index\.php[\s?] [NC]
+RewriteRule ^courses/index\.php$ /courses/? [R=301,L]
+
+RewriteCond %{THE_REQUEST} \s/+team/index\.php[\s?] [NC]
+RewriteRule ^team/index\.php$ /team/? [R=301,L]
+
+RewriteCond %{THE_REQUEST} \s/+blog/index\.php[\s?] [NC]
+RewriteRule ^blog/index\.php$ /blog/? [R=301,L]
+
 # Enforce canonical trailing slash on clean routes
 RewriteRule ^(courses|services|team|results|contact|blog|counseling-babol)$ /$1/ [R=301,L]
 RewriteRule ^(courses/(?:math-babol|physics-babol|chemistry-babol|biology-babol|rafa-eshkal-babol|elementary-babol|middle-school-babol|high-school-babol|konkur-babol|tizhooshan-babol)|services/smart-platform|locations/(?:amirkola|babolsar-mazandaran))$ /$1/ [R=301,L]
